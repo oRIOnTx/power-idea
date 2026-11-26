@@ -13,6 +13,7 @@ use vcs::{Branch, ChangeKind, FileChange, Operation, Repo, Status};
 
 use super::Workspace;
 use crate::editor::{CenterTab, DiffTab};
+use crate::tree_selection::TreeSelection;
 
 const REFRESH_INTERVAL: Duration = Duration::from_secs(3);
 const LOCAL_CHANGES_DIFF: &str = "diff:local";
@@ -24,6 +25,8 @@ pub struct GitState {
     pub status: Status,
     /// Repo paths selected for the next commit.
     pub(super) checked: HashSet<String>,
+    /// Rows selected in the Commit panel (⌘ / ⇧ click), as repo paths.
+    pub(super) selection: TreeSelection,
     /// Paths seen in the last status, to auto-check only new changes.
     pub(super) known: HashSet<String>,
     pub(super) message: Entity<TextareaState>,
@@ -122,6 +125,7 @@ impl Workspace {
             prefix,
             status: Status::default(),
             checked: HashSet::new(),
+            selection: TreeSelection::default(),
             known: HashSet::new(),
             message,
             amend: false,
@@ -172,6 +176,7 @@ impl Workspace {
             git.checked.insert(path.clone());
         }
         git.checked.retain(|p| paths.contains(p));
+        git.selection.retain(|p| paths.contains(p));
         git.known = paths;
         // Commits, checkouts and pulls made outside the IDE show up as a branch or ahead/behind change.
         let moved = (&git.status.branch, git.status.ahead, git.status.behind)

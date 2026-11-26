@@ -24,6 +24,7 @@ mod action_handlers;
 mod branches;
 mod breadcrumbs;
 mod busy_terminals;
+mod change_select;
 mod chrome;
 mod ci_tab;
 mod claude_terminal;

@@ -147,6 +147,7 @@ impl Workspace {
     ) -> impl IntoElement {
         let theme = cx.theme();
         let checked = git.checked.contains(&change.path);
+        let selected = git.selection.contains(&change.path);
         let viewing = self
             .active_tab
             .and_then(|i| self.tabs.get(i))
@@ -168,17 +169,14 @@ impl Workspace {
             .rounded(theme.radius)
             .text_sm()
             .cursor_pointer()
-            .when(viewing, |el| {
-                el.bg(theme.list_active)
-                    .border_1()
-                    .border_color(theme.list_active_border)
-            })
-            .when(!viewing, |el| el.hover(|s| s.bg(theme.list_hover)))
+            .when(viewing || selected, |el| el.bg(theme.list_active))
+            .when(viewing, |el| el.border_1().border_color(theme.list_active_border))
+            .when(!viewing && !selected, |el| el.hover(|s| s.bg(theme.list_hover)))
             .child(
                 Checkbox::new(("check", ix))
                     .checked(checked)
                     .on_click(cx.listener(move |ws, checked: &bool, _, cx| {
-                        ws.set_checked(vec![path.clone()], *checked, cx);
+                        ws.check_change_row(path.clone(), *checked, cx);
                     })),
             )
             .child(
@@ -257,7 +255,7 @@ impl Workspace {
                 if event.click_count() >= 2 {
                     ws.open_repo_file(&open_diff.path, window, cx);
                 } else {
-                    ws.open_change_diff(open_diff.clone(), window, cx);
+                    ws.click_change_row(&open_diff, event.modifiers(), window, cx);
                 }
             }))
     }

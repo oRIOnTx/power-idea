@@ -1,4 +1,4 @@
-//! Multi-selection in the project tree (⌘+click toggles, ⇧+click selects a range),
+//! Multi-selection in the project tree and the Commit panel (⌘+click toggles, ⇧+click selects a range),
 //! kept as paths relative to the project root so it survives tree rebuilds.
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

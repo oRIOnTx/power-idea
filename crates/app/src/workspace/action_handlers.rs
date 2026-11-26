@@ -58,6 +58,7 @@ impl Workspace {
         .on_action(cx.listener(|this, _: &CommitChanges, w, cx| {
             this.show_project_view = true;
             this.left_panel = LeftPanel::Commit;
+            this.include_selected_changes(cx);
             this.focus_commit_message(w, cx);
             cx.notify();
         }))

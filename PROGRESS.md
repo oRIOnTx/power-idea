@@ -187,6 +187,8 @@ is in the working tree only.
       projects by name, then standalone containers; each group folds and shows running/total
 - [x] Commit tool window: file rows are indented under their group header (Changes / Unversioned Files)
 - [x] Commit tool window: long file names truncate with an ellipsis instead of overlapping the row buttons
+- [x] Commit tool window: ⌘ / ⇧ + click selects several file rows (as in the project tree); a checkbox on a
+      selected row toggles them all, and Commit (⌘K) includes exactly the selected rows, then ⌘↩ commits
 - [x] Push dialog (⌘⇧K, Commit and Push, a branch's Push…), as in JetBrains: where it goes (remote, URL,
       remote branch, "New" when the branch isn't there yet), the outgoing commits and a folded file tree of
       what they change (all together or per commit), a warning when the remote has commits the branch lacks,
