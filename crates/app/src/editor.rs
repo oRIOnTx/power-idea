@@ -272,13 +272,13 @@ pub struct LineEdit {
     pub cursor_line: u32,
 }
 
-fn split_lines(text: &str) -> (Vec<&str>, bool) {
+pub(crate) fn split_lines(text: &str) -> (Vec<&str>, bool) {
     let trailing_newline = text.ends_with('\n');
     let body = text.strip_suffix('\n').unwrap_or(text);
     (body.split('\n').collect(), trailing_newline)
 }
 
-fn join_lines(lines: &[impl AsRef<str>], trailing_newline: bool) -> String {
+pub(crate) fn join_lines(lines: &[impl AsRef<str>], trailing_newline: bool) -> String {
     let mut out = lines.iter().map(AsRef::as_ref).collect::<Vec<_>>().join("\n");
     if trailing_newline {
         out.push('\n');

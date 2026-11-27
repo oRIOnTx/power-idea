@@ -239,6 +239,8 @@ is in the working tree only.
       global Ruby, else the newest installed one that has it (`RBENV_VERSION`), with a fallback-mode notice and
       "Fix in Terminal" (`gem install ruby-lsp` / `rbenv install --skip-existing`)
 - [x] Line edits (⌘D duplicate, ⌘/ comment, delete / move line) keep the editor's scroll position
+- [x] ⌘/ on a selection (un)comments every line it touches at the block's smallest indent and keeps
+      the lines selected (`line_comments.rs`); all-commented blocks are uncommented, blank lines skipped
 - [x] **Extension API v1** (`crates/extensions`, `docs/extensions.md`): an extension is any program in
       `<config>/extensions/<id>/` with an `extension.toml`, run per project window and talking JSON-RPC 2.0
       over stdio (LSP framing). Commands go to Find Action ("Name: Title") with optional key bindings;

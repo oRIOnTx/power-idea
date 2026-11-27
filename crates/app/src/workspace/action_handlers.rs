@@ -168,11 +168,7 @@ impl Workspace {
         .on_action(cx.listener(|this, _: &CloseTerminal, w, cx| {
             this.close_terminal_asking(this.active_terminal, w, cx);
         }))
-        .on_action(cx.listener(|this, _: &ToggleLineComment, w, cx| {
-            this.edit_lines(w, cx, |text, line, lang| {
-                editor::toggle_line_comment(text, line, editor::line_comment_prefix(lang)?)
-            });
-        }))
+        .on_action(cx.listener(|this, _: &ToggleLineComment, w, cx| this.toggle_line_comment(w, cx)))
         .on_action(cx.listener(|this, _: &DuplicateLine, w, cx| {
             this.edit_lines(w, cx, |text, line, _| editor::duplicate_line(text, line));
         }))

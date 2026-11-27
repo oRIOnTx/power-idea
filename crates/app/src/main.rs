@@ -15,6 +15,7 @@ mod inbox;
 mod indentation;
 mod language;
 mod language_rules;
+mod line_comments;
 mod mcp_bridge;
 mod menus;
 mod open_files;

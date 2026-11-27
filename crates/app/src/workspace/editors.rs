@@ -18,10 +18,10 @@ use crate::actions::*;
 use crate::config::{AppConfig, LanguageServerConfig};
 use crate::editor::{self, CenterTab, EditorTab, LineEdit};
 use crate::indentation::{self, IndentStyle};
-use crate::language_rules;
 use crate::preview::{self, Preview};
 use crate::word_completion::WordCompletion;
 use crate::{file_icons, style};
+use crate::{language_rules, line_comments};
 
 impl Workspace {
     /// The active tab if it is a text editor.
@@ -275,6 +275,34 @@ impl Workspace {
                 state.set_cursor_position(Position::new(edit.cursor_line, cursor.character), window, cx);
                 state.set_scroll_offset(scroll, cx);
             }
+        });
+    }
+
+    /// ⌘/: with a selection, every line it touches is (un)commented and stays selected; without
+    /// one, the caret's line toggles and the caret moves down, as in JetBrains IDEs.
+    pub(super) fn toggle_line_comment(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(tab) = self.active() else { return };
+        let Some(prefix) = editor::line_comment_prefix(&tab.language) else {
+            return;
+        };
+        let state = tab.state.clone();
+        let selection = state.read(cx).selected_range();
+        if selection.is_empty() {
+            self.edit_lines(window, cx, |text, line, _| {
+                editor::toggle_line_comment(text, line, prefix)
+            });
+            return;
+        }
+        state.update(cx, |state, cx| {
+            let text = state.value();
+            let (first, last) = line_comments::selected_lines(&text, selection);
+            let Some(edit) = line_comments::toggle_lines_comment(&text, first, last, prefix) else {
+                return;
+            };
+            let scroll = state.scroll_offset();
+            state.replace_all(edit.text, window, cx);
+            state.set_selected_range(edit.selection, cx);
+            state.set_scroll_offset(scroll, cx);
         });
     }
 
