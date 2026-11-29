@@ -177,14 +177,29 @@ impl Workspace {
             .menu("Reveal in Finder", action(FileOp::RevealInFinder))
     }
 
-    /// ⇧⌘C / Find Action: copies the active file's path, absolute or from the project root.
-    pub(super) fn copy_active_path(&mut self, op: FileOp, window: &mut Window, cx: &mut Context<Self>) {
+    /// Context menu for a Commit panel row (`rel` relative to the project root).
+    pub(super) fn change_context_menu(&self, menu: PopupMenu, rel: &str) -> PopupMenu {
+        let action = |op| FileAction::boxed(op, rel.to_string());
+        menu.action_context(self.focus_handle.clone())
+            .menu("Show Diff", action(FileOp::ShowDiff))
+            .separator()
+            .menu("Copy Absolute Path", action(FileOp::CopyPath))
+            .menu("Copy Path From Project Root", action(FileOp::CopyRelativePath))
+            .separator()
+            .menu("Reveal in Finder", action(FileOp::RevealInFinder))
+            .menu("Open in Terminal", action(FileOp::OpenInTerminal))
+    }
+
+    /// ⇧⌘C / Find Action: runs a path operation (copy path, reveal in Finder) on the active file.
+    pub(super) fn active_file_action(&mut self, op: FileOp, window: &mut Window, cx: &mut Context<Self>) {
         let tab = self.active_tab.and_then(|ix| self.tabs.get(ix));
-        // A remote file has one meaningful path: the one on the server.
+        // A remote file has one meaningful path: the one on the server; there is nothing to reveal.
         if let Some(file) = tab.and_then(CenterTab::editor).and_then(|t| t.remote.as_ref()) {
-            let path = file.path.clone();
-            cx.write_to_clipboard(ClipboardItem::new_string(path.clone()));
-            window.push_notification(Notification::info(path).title("Copied"), cx);
+            if matches!(op, FileOp::CopyPath | FileOp::CopyRelativePath) {
+                let path = file.path.clone();
+                cx.write_to_clipboard(ClipboardItem::new_string(path.clone()));
+                window.push_notification(Notification::info(path).title("Copied"), cx);
+            }
             return;
         }
         let Some(rel) = tab.and_then(CenterTab::file_rel).map(str::to_string) else {
@@ -265,7 +280,9 @@ impl Workspace {
                 window.push_notification(Notification::info(text).title("Copied"), cx);
             }
             FileOp::RevealInFinder => {
-                if let Err(err) = Command::new("open").arg("-R").arg(&abs).spawn() {
+                // A deleted file (Commit panel) has no Finder entry: show its nearest existing folder.
+                let target = abs.ancestors().find(|p| p.exists()).unwrap_or(&self.root);
+                if let Err(err) = Command::new("open").arg("-R").arg(target).spawn() {
                     self.notify_error(format!("Cannot reveal {rel}: {err}"), window, cx);
                 }
             }

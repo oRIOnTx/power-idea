@@ -83,6 +83,7 @@ fn menus() -> Vec<Menu> {
             MenuItem::action("Recent Projects…", RecentProjects),
             MenuItem::separator(),
             MenuItem::action("Save", SaveFile),
+            MenuItem::action("Reveal in Finder", RevealActiveInFinder),
             MenuItem::action("Close Tab", CloseTab),
             MenuItem::action("Close Project", CloseWindow),
         ]),

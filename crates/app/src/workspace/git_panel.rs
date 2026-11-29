@@ -4,6 +4,7 @@ use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::diff::DiffMode;
 use gpui_kit::component::input::Textarea;
+use gpui_kit::component::menu::ContextMenuExt as _;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -156,6 +157,9 @@ impl Workspace {
         let color = kind_color(change.kind, cx);
         let path = change.path.clone();
         let (open_diff, open_file, rollback) = (change.clone(), change.path.clone(), change.clone());
+        // Files outside the project folder (the repo root is above it) get no path actions.
+        let menu_rel = change.path.strip_prefix(git.prefix.as_str()).map(str::to_string);
+        let workspace = cx.entity().downgrade();
 
         h_flex()
             .id(("change", ix))
@@ -258,6 +262,10 @@ impl Workspace {
                     ws.click_change_row(&open_diff, event.modifiers(), window, cx);
                 }
             }))
+            .context_menu(move |menu, _, cx| match (workspace.upgrade(), &menu_rel) {
+                (Some(ws), Some(rel)) => ws.read(cx).change_context_menu(menu, rel),
+                _ => menu,
+            })
     }
 
     pub(super) fn render_change_group(
