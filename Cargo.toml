@@ -12,7 +12,7 @@ license = "MIT"
 publish = false
 
 [workspace.dependencies]
-gpui-kit = { version = "=0.10.0", features = ["tree-sitter-languages"] }
+gpui-kit = { version = "=0.11.0", features = ["tree-sitter-languages"] }
 anyhow = "1"
 alacritty_terminal = "=0.26.0"
 ignore = "=0.4.34"
