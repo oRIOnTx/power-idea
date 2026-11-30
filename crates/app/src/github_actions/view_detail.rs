@@ -8,6 +8,7 @@ use std::rc::Rc;
 use ci::time::{format_ago, format_duration, now_millis};
 use ci::{LineKind, Run, State};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, IconName, Sizable as _, h_flex, v_flex};
@@ -15,6 +16,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::claude::{Deliver, Target};
+use super::marks::{JobMark, job_mark};
 use super::rows::{self, DetailRow, LogState, Note};
 use super::run_actions::RunAction;
 use super::view::{state_color, state_icon};
@@ -23,7 +25,9 @@ use crate::style;
 
 const ROW_HEIGHT: Pixels = px(24.);
 const STEP_INDENT: Pixels = px(28.);
-const LOG_INDENT: Pixels = px(44.);
+/// The checkbox column of job and step rows (and its gap); log lines and annotations shift by it.
+const MARK_COLUMN: Pixels = px(16.);
+const LOG_INDENT: Pixels = px(44. + 16. + 6.);
 
 /// What every row of one frame needs, computed once per render.
 struct Frame {
@@ -88,6 +92,7 @@ impl CiView {
             .detail
             .as_ref()
             .is_some_and(|d| d.jobs.iter().any(|j| j.state() == State::Failure));
+        let marked = self.marked_count();
         let dispatch = self.workflow_entry(run.workflow_id).map(|w| w.dispatch.is_some());
         let run_workflow = Button::new("ci-run-this-workflow")
             .xsmall()
@@ -146,6 +151,27 @@ impl CiView {
             })
             .child(run_workflow)
             .child(div().flex_1())
+            .when(marked > 0, |el| {
+                el.child(
+                    Button::new("ci-copy-marked")
+                        .xsmall()
+                        .icon(IconName::Copy)
+                        .label(format!(
+                            "Copy {marked} step{}",
+                            if marked == 1 { "" } else { "s" }
+                        ))
+                        .tooltip("Copy the logs of the checked steps (⌘C)")
+                        .on_click(cx.listener(|view, _, _, cx| view.copy_marked(cx))),
+                )
+                .child(
+                    Button::new("ci-clear-marked")
+                        .xsmall()
+                        .ghost()
+                        .label("Clear")
+                        .tooltip("Uncheck every step")
+                        .on_click(cx.listener(|view, _, _, cx| view.clear_marks(cx))),
+                )
+            })
             .when(any_failed, |el| {
                 el.child(
                     Button::new("ci-send-claude")
@@ -307,6 +333,7 @@ impl CiView {
                     return base.into_any_element();
                 };
                 let open = detail.expansion.jobs.contains(&j.id);
+                let mark = job_mark(j, &detail.marked);
                 let duration = j.duration_millis(frame.now).map_or_default(format_duration);
                 base.pl_2()
                     .cursor_pointer()
@@ -318,6 +345,18 @@ impl CiView {
                         view.set_cursor(ix, cx);
                         view.toggle_job(job, cx);
                     }))
+                    .child(
+                        div().flex_none().w(MARK_COLUMN).child(
+                            Checkbox::new(("ci-mark-job", ix))
+                                .checked(mark == JobMark::All)
+                                .indeterminate(mark == JobMark::Some)
+                                .tooltip("Check every step of this job for copying")
+                                .on_click(cx.listener(move |view, _, _, cx| {
+                                    cx.stop_propagation();
+                                    view.toggle_job_mark(job, cx);
+                                })),
+                        ),
+                    )
                     .child(chevron(open))
                     .child(state_icon(j.state(), cx))
                     .child(div().min_w_0().truncate().child(j.name.clone()))
@@ -348,7 +387,8 @@ impl CiView {
                         view.set_cursor(ix, cx);
                         view.open_annotation(job, a, window, cx);
                     }))
-                    // Under the chevron column of steps, so the icon lines up with theirs.
+                    // Under the checkbox and chevron columns of steps, so the icon lines up with theirs.
+                    .child(div().flex_none().w(MARK_COLUMN))
                     .child(div().flex_none().w(style::TREE_CHEVRON))
                     .child(
                         div()
@@ -377,6 +417,7 @@ impl CiView {
                 let state = s.state();
                 let duration = s.duration_millis(frame.now).map_or_default(format_duration);
                 let has_log = matches!(detail.logs.get(&j.id), Some(LogState::Ready(_)));
+                let checked = detail.marked.contains(&(j.id, s.number));
                 base.pl(STEP_INDENT)
                     .cursor_pointer()
                     .text_sm()
@@ -389,6 +430,17 @@ impl CiView {
                         view.set_cursor(ix, cx);
                         view.toggle_step(job, step, cx);
                     }))
+                    .child(
+                        div().flex_none().w(MARK_COLUMN).child(
+                            Checkbox::new(("ci-mark-step", ix))
+                                .checked(checked)
+                                .tooltip("Check for copying")
+                                .on_click(cx.listener(move |view, _, _, cx| {
+                                    cx.stop_propagation();
+                                    view.toggle_step_mark(job, step, cx);
+                                })),
+                        ),
+                    )
                     .child(chevron(open))
                     .child(state_icon(state, cx))
                     .child(div().min_w_0().truncate().child(s.name.clone()))

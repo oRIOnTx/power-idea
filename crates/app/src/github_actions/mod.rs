@@ -5,6 +5,7 @@ mod claude;
 mod detail;
 pub(crate) mod fetch;
 mod keys;
+mod marks;
 mod notify;
 mod poll;
 mod rows;

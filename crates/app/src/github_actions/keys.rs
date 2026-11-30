@@ -157,9 +157,12 @@ impl CiView {
         });
     }
 
-    /// The selected log lines, else the step under the cursor, as plain text.
+    /// The selected log lines, else the checked steps, else the step under the cursor, as plain text.
     pub(super) fn copy_selection(&mut self, cx: &mut Context<Self>) {
         let Some(detail) = &self.detail else { return };
+        if detail.selection.is_none() && !detail.marked.is_empty() {
+            return self.copy_marked(cx);
+        }
         let text = if let Some((job, a, b)) = detail.selection {
             log_text(detail, job, a.min(b)..a.max(b) + 1)
         } else if let Some(DetailRow::Step { job, step }) =

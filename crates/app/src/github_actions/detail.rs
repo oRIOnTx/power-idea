@@ -36,6 +36,8 @@ pub(super) struct Detail {
     pub(super) selection: Option<(usize, usize, usize)>,
     /// Scroll to the first error of this job once its log is in.
     pub(super) scroll_to_error: Option<u64>,
+    /// Steps checked for copying: (job id, step number).
+    pub(super) marked: HashSet<(u64, u32)>,
 }
 
 impl Detail {
@@ -53,6 +55,7 @@ impl Detail {
             cursor: None,
             selection: None,
             scroll_to_error: None,
+            marked: HashSet::new(),
         }
     }
 
