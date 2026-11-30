@@ -5,6 +5,36 @@ All notable changes to Power IDEA. Generated from the git history by
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org).
 
+## [0.4.0] - 2026-11-30
+
+### Added
+- **app:** Ask for a new name when pasting onto an existing file ([60c0665](https://github.com/oRIOnTx/power-idea/commit/60c06652ea2af52c7c2c3d75961608e145167485))
+- **app:** Refresh the app icon with a light terminal-window design ([7f62818](https://github.com/oRIOnTx/power-idea/commit/7f6281822ff0d990290f12e1799ec9ab709ca999))
+- **app:** Switch the app icon to stacked neon window outlines ([761b3b9](https://github.com/oRIOnTx/power-idea/commit/761b3b9d817ac4ac3b160ba639a96af33bbc55bb))
+- **app:** Copy a file's path from the project root ([ae6fe18](https://github.com/oRIOnTx/power-idea/commit/ae6fe189dad3e40e92fd8f8e951b7b3e169ebae1))
+- **remote:** Add SFTP, FTP and FTPS behind a RemoteFs trait ([18fb8e1](https://github.com/oRIOnTx/power-idea/commit/18fb8e1e12039ed6bc26d4d9fde33a5555887aec))
+- **app:** Zoom code with Cmd + mouse wheel, trackpad pinch and font size actions ([e587beb](https://github.com/oRIOnTx/power-idea/commit/e587beb4ea231c9d37ef15013481305c1652ca55))
+- **app:** Bind Cmd+= and Cmd+- to code zoom ([79e744f](https://github.com/oRIOnTx/power-idea/commit/79e744f16ce1f5bfb709130c6d144568aca1e124))
+- **app:** Add the Remote Files tool window with remote editing and transfers ([1dadd97](https://github.com/oRIOnTx/power-idea/commit/1dadd975126ed5cf950421139aca2f4879b75294))
+- **app:** Move Database, Docker and Remote Files to a right sidebar ([0e2ccd9](https://github.com/oRIOnTx/power-idea/commit/0e2ccd9c108c4d8a961e42ccbf87f4a3e467e802))
+- **app:** Run a single instance and hand later launches to it ([4a3867c](https://github.com/oRIOnTx/power-idea/commit/4a3867cdf6b144a2ae13e9cb50a029c8f2eef915))
+- **git:** Select several rows in the Commit panel and include them together ([3c44a0b](https://github.com/oRIOnTx/power-idea/commit/3c44a0bf86b66db39ad9a9c6c7e1df978f5537f1))
+- **editor:** Comment and uncomment every selected line with Cmd+/ ([66380d0](https://github.com/oRIOnTx/power-idea/commit/66380d0d3cfb9f1e752e9a1482f8b4371639a59f))
+- **git:** Reveal files in Finder from the Commit panel and the active editor ([09ed64d](https://github.com/oRIOnTx/power-idea/commit/09ed64d236dcdd7a978f54000d1c224fab4af770))
+- **terminal:** Find text in the terminal output and scrollback with Cmd+F ([b7f4ebb](https://github.com/oRIOnTx/power-idea/commit/b7f4ebbf83544173e930204f097fc952d6b8cef0))
+- **ci:** Check jobs and steps in the run detail and copy their logs together ([c670b6c](https://github.com/oRIOnTx/power-idea/commit/c670b6c2c969a20b643ea6bb4568fd36edcdb98c))
+
+### Fixed
+- **vcs:** Count unpushed commits on branches without an upstream ([b9e1944](https://github.com/oRIOnTx/power-idea/commit/b9e1944eb292127b900ebf3d28c74d9c98e08a9c))
+- **app:** Show comparison operators as typed, without font ligatures ([776e48d](https://github.com/oRIOnTx/power-idea/commit/776e48df8c735f19719cf6921c629a6af85d3eb7))
+- **app:** Line up Python elif, else, except and finally with their statement ([50b7628](https://github.com/oRIOnTx/power-idea/commit/50b7628db8abb125baa09949e907715017dd02ad))
+- **app:** Leave a Python block on Enter in a blank indented line ([96a40d3](https://github.com/oRIOnTx/power-idea/commit/96a40d3b133c7e45a2a952037d70c0461b5aef92))
+- **app:** Keep the left sidebar visible when the right sidebar opens ([0444717](https://github.com/oRIOnTx/power-idea/commit/0444717735ac0ccfc48aecf7349741b654340f98))
+- **app:** Lay out the right sidebar as a column beside the editor, like the left one ([04fff1d](https://github.com/oRIOnTx/power-idea/commit/04fff1d6facb7780d3e37af09ab63c0be2e58143))
+- **app:** Show the right sidebar as its own resizable column next to the editor ([449d169](https://github.com/oRIOnTx/power-idea/commit/449d169964ca30b1f20341f2d5de15cf826c6fa7))
+- **app:** Run the bottom panel under the right sidebar like under the left one ([93fe28e](https://github.com/oRIOnTx/power-idea/commit/93fe28ec7fdece1e1b9247e05040fe9c5490d562))
+- **app:** Wrap the language server banner in a narrow editor ([ba78a85](https://github.com/oRIOnTx/power-idea/commit/ba78a85a1053d43c45ba66c576b5955d272fa459))
+- **app:** Put the zoom gesture layer over the editor so pinch and Cmd+wheel reach it ([9b6446a](https://github.com/oRIOnTx/power-idea/commit/9b6446a04930508ba14cc8e41e589c38b418bd75))
 ## [0.3.0] - 2026-11-25
 
 ### Breaking
