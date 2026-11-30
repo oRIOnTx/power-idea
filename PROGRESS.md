@@ -177,6 +177,9 @@ is in the working tree only.
       `confirm_close_project`). Unsaved files keep their Save / Don't Save / Cancel dialog instead
 - [x] Terminal ⌘V pastes copied files and images (screenshots) as shell-escaped paths; images are saved to
       `$TMPDIR/power-idea-paste/`, so Claude Code in the terminal attaches them
+- [x] Find in the terminal (⌘F, also Find Action): literal smart-case search over the screen and scrollback,
+      prefilled from a one-line selection; matches highlighted, the current one scrolled into view with an
+      `n/total` counter; Enter / ⌘G goes to older output, ⇧Enter / ⇧⌘G to newer; Esc closes
 - [x] Project tree ⌘V / Paste takes the system clipboard first: an image (screenshot) becomes `image.png`
       (`image 2.png`, …) in the target folder, files copied in Finder are copied in; tree Copy/Cut puts the
       paths on the system clipboard as text, so an older screenshot there no longer wins
@@ -449,7 +452,7 @@ Other candidates: Database gaps below.
 - Insights: no event timeline in session details, no "tip resolved" tracking, weights/excluded
   projects/tip language not configurable in the UI, no file watcher (periodic re-index), no weekly LLM
   report (stage 4); correction detection is keyword-based (UA/EN), no similarity to the previous prompt
-- Docker: logs use `docker logs -f` in a terminal tab (no in-panel search/highlight yet); no stats, no Info
+- Docker: logs use `docker logs -f` in a terminal tab (searchable with the terminal's ⌘F); no stats, no Info
   tab, no settings page (socket path, extra compose files, profiles); remote (ssh/tcp) hosts unsupported
 - Debug: breakpoints are toggled with ⌘F8 (no gutter click in the gpui-kit editor), their lines do not follow
   edits, no conditional breakpoints or watches; Node.js (js-debug) not supported yet; debugpy/dlv not installed here,

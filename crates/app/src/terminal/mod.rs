@@ -9,6 +9,7 @@ mod mouse;
 mod paste;
 mod pointer;
 mod run_tab;
+mod search;
 mod session;
 mod tab_meta;
 
@@ -35,12 +36,16 @@ use self::colors::{ansi_color, to_rgb};
 pub use self::cwd::shell_cwds;
 use self::input::keystroke_to_bytes;
 pub use self::run_tab::{RunExit, RunState};
+pub use self::search::FIND_CONTEXT;
 use self::session::Listener;
 pub use self::session::Session;
 use crate::actions::TERMINAL_CONTEXT;
 use crate::config::AppConfig;
 
-actions!(terminal, [Copy, Paste, Clear]);
+actions!(
+    terminal,
+    [Copy, Paste, Clear, Find, FindNext, FindPrevious, CloseFind]
+);
 
 const LINE_HEIGHT_FACTOR: f32 = 1.35;
 /// Cursor blink half-period, as in macOS text fields.
@@ -100,6 +105,8 @@ pub struct TerminalView {
     cwd: Option<std::path::PathBuf>,
     /// Project root and working folder for `file:line` links.
     link_dirs: Option<(std::path::PathBuf, std::path::PathBuf)>,
+    /// The ⌘F bar, while open.
+    find: Option<search::FindBar>,
     _events_task: Task<()>,
     _blink_task: Task<()>,
 }
@@ -163,6 +170,7 @@ impl TerminalView {
             pinned: false,
             cwd: None,
             link_dirs: None,
+            find: None,
             _events_task: events_task,
             _blink_task: blink_task,
         }
@@ -373,7 +381,7 @@ impl TerminalView {
         cx.notify();
     }
 
-    fn render_lines(&self, cx: &App) -> (Vec<StyledText>, Option<(usize, usize, CursorShape)>) {
+    fn render_lines(&mut self, cx: &App) -> (Vec<StyledText>, Option<(usize, usize, CursorShape)>) {
         let (font, _) = Self::font(cx);
         let term = self.term.lock();
         let content = term.renderable_content();
@@ -381,6 +389,11 @@ impl TerminalView {
         let offset = content.display_offset as i32;
         let selection = content.selection;
         let default_bg = cx.theme().background;
+        let (matches, current_match) = match self.find.as_mut() {
+            Some(bar) => bar.visible_matches(&term),
+            None => (Vec::new(), None),
+        };
+        let mut next_match = 0;
 
         let mut texts: Vec<(String, Vec<TextRun>)> = vec![(String::new(), Vec::new()); lines];
         for indexed in content.display_iter {
@@ -400,6 +413,17 @@ impl TerminalView {
             }
             if cell.flags.contains(Flags::DIM) {
                 fg.a *= 0.7;
+            }
+            while matches.get(next_match).is_some_and(|m| *m.end() < indexed.point) {
+                next_match += 1;
+            }
+            if let Some(found) = matches.get(next_match).filter(|m| m.contains(&indexed.point)) {
+                let strength = if current_match.as_ref() == Some(found) {
+                    0.7
+                } else {
+                    0.3
+                };
+                bg = cx.theme().warning.opacity(strength);
             }
             if selection.is_some_and(|s| s.contains(indexed.point)) {
                 bg = cx.theme().selection;
@@ -472,6 +496,7 @@ impl Render for TerminalView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let metrics = Self::measure(window, cx);
         let (rows, cursor) = self.render_lines(cx);
+        let find_bar = self.render_find_bar(cx);
         let theme = cx.theme();
         let focused = self.focus_handle.is_focused(window);
         self.was_focused = focused;
@@ -493,13 +518,16 @@ impl Render for TerminalView {
             }
         });
 
-        div()
+        let terminal = div()
             .id("terminal")
             .key_context(TERMINAL_CONTEXT)
             .track_focus(&self.focus_handle)
             .on_action(cx.listener(Self::copy))
             .on_action(cx.listener(Self::paste))
             .on_action(cx.listener(Self::clear))
+            .on_action(cx.listener(Self::find))
+            .on_action(cx.listener(Self::find_next))
+            .on_action(cx.listener(Self::find_previous))
             .on_key_down(cx.listener(Self::on_key_down))
             .size_full()
             .px_2()
@@ -608,7 +636,9 @@ impl Render for TerminalView {
                         }),
                     )
                     .on_scroll(cx.listener(|this, event: &ScrollEvent, _, cx| this.on_wheel(event, cx))),
-            )
+            );
+        // The bar is a sibling of the grid so its keystrokes never reach the shell.
+        div().relative().size_full().child(terminal).children(find_bar)
     }
 }
 
