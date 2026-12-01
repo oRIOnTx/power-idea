@@ -9,6 +9,7 @@ use gpui_kit::*;
 use notify::Watcher as _;
 
 use super::Workspace;
+use super::indexing::IndexJob;
 use crate::editor::CenterTab;
 use crate::inbox::Inbox;
 use crate::watcher::Changes;
@@ -38,15 +39,23 @@ impl Workspace {
             while let Some(mut batch) = events.next_batch().await {
                 cx.background_executor().timer(DEBOUNCE).await;
                 batch.extend(events.take_all());
-                let alive = this.update_in(cx, |ws, window, cx| {
-                    let mut changes = Changes::default();
-                    for event in batch {
-                        changes.add(&ws.root, &ws.project.exclude, event.kind, &event.paths);
-                    }
-                    if !changes.is_empty() {
-                        ws.apply_fs_changes(changes, window, cx);
-                    }
-                });
+                let Ok(filter) = this.read_with(cx, |ws, _| ws.ignore_filter.clone()) else {
+                    break;
+                };
+                // Thousands of events (a build, an upload folder) are sorted out off the UI thread.
+                let changes = cx
+                    .background_spawn(async move {
+                        let mut changes = Changes::default();
+                        for event in batch {
+                            changes.add(&filter, event.kind, &event.paths);
+                        }
+                        changes
+                    })
+                    .await;
+                if changes.is_empty() {
+                    continue;
+                }
+                let alive = this.update_in(cx, |ws, window, cx| ws.apply_fs_changes(changes, window, cx));
                 if alive.is_err() {
                     break;
                 }
@@ -56,9 +65,13 @@ impl Workspace {
     }
 
     fn apply_fs_changes(&mut self, changes: Changes, window: &mut Window, cx: &mut Context<Self>) {
-        if changes.structure {
+        if changes.touches_visible_tree(&self.root, &self.expanded) {
             self.refresh_tree(cx);
+        }
+        if changes.touches_ignore_rules() {
             self.reindex(cx);
+        } else if !changes.structure.is_empty() {
+            self.queue_index(IndexJob::Paths(changes.structure), cx);
         }
         let mut reload = false;
         for tab in &self.tabs {

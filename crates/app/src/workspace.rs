@@ -11,7 +11,7 @@ use gpui_kit::component::{
     ActiveTheme as _, WindowExt as _, h_flex, h_resizable, resizable_panel, v_flex, v_resizable,
 };
 use gpui_kit::*;
-use search::FileIndex;
+use search::{FileIndex, IgnoreFilter};
 
 use crate::actions::*;
 use crate::config::{AppConfig, ProjectSettings};
@@ -47,6 +47,8 @@ mod fs_watch;
 mod git;
 mod git_log;
 mod git_panel;
+mod ignore_hints;
+mod indexing;
 mod insights_advice;
 mod insights_panel;
 mod insights_parts;
@@ -177,6 +179,9 @@ pub struct Workspace {
     /// selected in the tree (arrow keys) replaces the multi-selection.
     tree_cursor: Option<String>,
     index: Arc<FileIndex>,
+    /// Git ignore rules and noise the file watcher skips; rebuilt with the index.
+    ignore_filter: Arc<IgnoreFilter>,
+    indexer: indexing::Indexer,
     tabs: Vec<CenterTab>,
     active_tab: Option<usize>,
     /// Most recently used first, relative to `root`.
@@ -304,6 +309,7 @@ impl Workspace {
         let project = ProjectSettings::load(&root);
         let lsp = crate::language::LspStore::new(root.clone());
         let databases = crate::database::DatabaseStore::load(&root);
+        let ignore_filter = Arc::new(IgnoreFilter::new(&root, &project.exclude, &[]));
         let workspace = Self {
             root,
             light,
@@ -328,6 +334,8 @@ impl Workspace {
             conflicts: conflicts::ConflictsState::default(),
             tree_cursor: None,
             index: Arc::default(),
+            ignore_filter,
+            indexer: indexing::Indexer::default(),
             tabs: Vec::new(),
             active_tab: None,
             recent_files: Vec::new(),
@@ -401,23 +409,6 @@ impl Workspace {
         self.root
             .file_name()
             .map_or_default(|n| n.to_string_lossy().into_owned())
-    }
-
-    /// Rebuilds the file index in the background.
-    pub(crate) fn reindex(&self, cx: &mut Context<Self>) {
-        let root = self.root.clone();
-        let exclude = self.project.exclude.clone();
-        cx.spawn(async move |this, cx| {
-            let index = cx
-                .background_spawn(async move { FileIndex::build_excluding(root, &exclude) })
-                .await;
-            this.update(cx, |this, cx| {
-                this.index = Arc::new(index);
-                cx.notify();
-            })
-            .ok();
-        })
-        .detach();
     }
 
     fn tree_filter(cx: &App) -> project_tree::TreeFilter {

@@ -67,7 +67,17 @@ is in the working tree only.
       shown on the Welcome screen, in `panic.log` and as `CFBundleVersion`
 
 - [x] File watching (`notify`, FSEvents): tree + search index refresh, clean editors reload, warning for edited ones;
-      `.git`, `target`, `node_modules`, `tmp`, `log`, `.power-idea` and excluded paths are ignored
+      git-ignored paths (root, nested, `info/exclude`, global), cache folders at any depth (`node_modules`,
+      `__pycache__`, `.cache`, …), editor temp files and excluded paths are ignored (`search::IgnoreFilter`);
+      events are classified off the UI thread
+- [x] Big projects stay fast: created/removed files update the index incrementally (full walk only on open and
+      when a `.gitignore` changes), one index job at a time with later ones merged; the tree refreshes only for
+      visible folders; status bar shows "Indexing… N files" with a bar estimated from the previous index;
+      git status lookups per tree row are O(1) (`vcs::StatusLookup`), `git status` backs off when slow
+      (10× its duration, 3–30 s), change groups draw at most 300 rows
+- [x] .gitignore hints: untracked folders with ≥1000 files or a known cache/dependency name (`vcs::ignore_hints`)
+      are offered once per window as a notification and as a banner in the Commit tool window;
+      one click appends `/dir/` to the repo's `.gitignore`
 - [x] macOS menu bar (JetBrains layout): Power IDEA (About, Settings, Hide, Quit), File (New Project, Open,
       Recent, Save, Close Tab, Close Project), Edit, View, Navigate, Code, Git, Window, Help; the title-bar
       close button moved to File → Close Project (⌘⇧W)
@@ -438,6 +448,9 @@ is in the working tree only.
 Other candidates: Database gaps below.
 
 ## Known gaps
+- Big-project performance: not measured by hand on a real 18k-file project; .gitignore hints have no Find Action
+  entry and dismissals are not remembered across restarts; `git status` still lists every untracked file
+  (`--untracked-files=all`); an expanded folder with thousands of entries is still drawn in full
 - GitHub Actions: UI not clicked through by hand; live API checked only by ignored tests
   (`cargo test -p ci -- --ignored`); logs exist only after a job finishes (no live streaming); log search covers
   unfolded steps only; ANSI colors are stripped, not rendered; github.com only (no Enterprise hosts); the HEAD

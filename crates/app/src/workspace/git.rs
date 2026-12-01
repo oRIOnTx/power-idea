@@ -2,20 +2,24 @@
 //! window, diffs, push/pull and branches. All git calls run in the background.
 
 use std::collections::HashSet;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gpui_kit::component::diff::{DiffFile, DiffMode, DiffState};
 use gpui_kit::component::input::{InputEvent, TextareaState};
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{ActiveTheme as _, WindowExt as _};
 use gpui_kit::*;
-use vcs::{Branch, ChangeKind, FileChange, Operation, Repo, Status};
+use vcs::{Branch, ChangeKind, FileChange, IgnoreHint, Operation, Repo, Status, StatusLookup};
 
 use super::Workspace;
 use crate::editor::{CenterTab, DiffTab};
 use crate::tree_selection::TreeSelection;
 
 const REFRESH_INTERVAL: Duration = Duration::from_secs(3);
+/// Status refreshes wait this many times as long as the last one took, so a
+/// slow `git status` (huge untracked folders) does not keep a core busy.
+const REFRESH_BACKOFF: u32 = 10;
+const MAX_REFRESH_INTERVAL: Duration = Duration::from_secs(30);
 const LOCAL_CHANGES_DIFF: &str = "diff:local";
 
 pub struct GitState {
@@ -23,6 +27,12 @@ pub struct GitState {
     /// Project root relative to the repo root, `""` or ending with `/`.
     pub(super) prefix: String,
     pub status: Status,
+    /// Per-file and per-folder answers for the project tree, built with `status`.
+    pub(super) lookup: StatusLookup,
+    /// Untracked folders worth adding to `.gitignore`.
+    pub(super) ignore_hints: Vec<IgnoreHint>,
+    /// Hint folders already offered in a notification.
+    pub(super) offered_hints: HashSet<String>,
     /// Repo paths selected for the next commit.
     pub(super) checked: HashSet<String>,
     /// Rows selected in the Commit panel (⌘ / ⇧ click), as repo paths.
@@ -39,9 +49,27 @@ pub struct GitState {
     pub(super) _subscription: Subscription,
 }
 
-/// Status plus the operation in progress, loaded together off the UI thread.
-fn load_status(repo: &Repo) -> Result<(Status, Option<Operation>)> {
-    Ok((repo.status()?, repo.operation_in_progress()))
+/// Status plus everything derived from it, loaded together off the UI thread.
+pub(super) struct LoadedStatus {
+    status: Status,
+    operation: Option<Operation>,
+    lookup: StatusLookup,
+    hints: Vec<IgnoreHint>,
+}
+
+fn load_status(repo: &Repo) -> Result<LoadedStatus> {
+    let status = repo.status()?;
+    Ok(LoadedStatus {
+        lookup: StatusLookup::new(&status.changes),
+        hints: vcs::ignore_hints(&status.changes),
+        operation: repo.operation_in_progress(),
+        status,
+    })
+}
+
+/// Waits longer between refreshes when `git status` is slow.
+fn refresh_interval(took: Duration) -> Duration {
+    (took * REFRESH_BACKOFF).clamp(REFRESH_INTERVAL, MAX_REFRESH_INTERVAL)
 }
 
 impl GitState {
@@ -54,19 +82,9 @@ impl GitState {
     pub fn kind_for(&self, rel: &str, is_dir: bool) -> Option<ChangeKind> {
         let path = self.repo_path(rel);
         if is_dir {
-            let dir = format!("{path}/");
-            return self
-                .status
-                .changes
-                .iter()
-                .any(|c| c.path.starts_with(&dir) && c.kind != ChangeKind::Deleted)
-                .then_some(ChangeKind::Modified);
+            return self.lookup.dir_has_changes(&path).then_some(ChangeKind::Modified);
         }
-        self.status
-            .changes
-            .iter()
-            .find(|c| c.path == path)
-            .map(|c| c.kind)
+        self.lookup.kind(&path)
     }
 }
 
@@ -124,6 +142,9 @@ impl Workspace {
             repo,
             prefix,
             status: Status::default(),
+            lookup: StatusLookup::default(),
+            ignore_hints: Vec::new(),
+            offered_hints: HashSet::new(),
             checked: HashSet::new(),
             selection: TreeSelection::default(),
             known: HashSet::new(),
@@ -135,17 +156,23 @@ impl Workspace {
             _subscription: subscription,
         });
 
-        cx.spawn(async move |this, cx| {
+        cx.spawn_in(window, async move |this, cx| {
             loop {
                 let Ok(Some(repo)) = this.read_with(cx, |ws, _| ws.git.as_ref().map(|g| g.repo.clone()))
                 else {
                     break;
                 };
+                let started = Instant::now();
                 let status = cx.background_spawn(async move { load_status(&repo) }).await;
-                if this.update(cx, |ws, cx| ws.apply_status(status, cx)).is_err() {
+                let took = started.elapsed();
+                let alive = this.update_in(cx, |ws, window, cx| {
+                    ws.apply_status(status, cx);
+                    ws.offer_ignore_hints(window, cx);
+                });
+                if alive.is_err() {
                     break;
                 }
-                cx.background_executor().timer(REFRESH_INTERVAL).await;
+                cx.background_executor().timer(refresh_interval(took)).await;
             }
         })
         .detach();
@@ -162,14 +189,22 @@ impl Workspace {
         .detach();
     }
 
-    fn apply_status(&mut self, status: Result<(Status, Option<Operation>)>, cx: &mut Context<Self>) {
-        let (Some(git), Ok((status, operation))) = (self.git.as_mut(), status) else {
+    fn apply_status(&mut self, loaded: Result<LoadedStatus>, cx: &mut Context<Self>) {
+        let (Some(git), Ok(loaded)) = (self.git.as_mut(), loaded) else {
             return;
         };
+        let LoadedStatus {
+            status,
+            operation,
+            lookup,
+            hints,
+        } = loaded;
         if git.status == status && git.operation == operation {
             return;
         }
         git.operation = operation;
+        git.lookup = lookup;
+        git.ignore_hints = hints;
         let paths: HashSet<String> = status.changes.iter().map(|c| c.path.clone()).collect();
         // New changes are included in the commit by default, like the JetBrains default changelist.
         for path in paths.difference(&git.known) {
@@ -512,5 +547,25 @@ impl Workspace {
             return;
         };
         self.open_change_diff(change, window, cx);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::refresh_interval;
+
+    #[test]
+    fn slow_status_backs_off() {
+        assert_eq!(
+            refresh_interval(Duration::from_millis(50)),
+            Duration::from_secs(3)
+        );
+        assert_eq!(
+            refresh_interval(Duration::from_millis(800)),
+            Duration::from_secs(8)
+        );
+        assert_eq!(refresh_interval(Duration::from_secs(9)), Duration::from_secs(30));
     }
 }

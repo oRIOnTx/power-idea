@@ -2,87 +2,125 @@
 //! index and clean editors can follow changes made outside the IDE
 //! (terminal, `git pull`, AI agents).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 
 use notify::EventKind;
 use notify::event::ModifyKind;
-
-/// Folders whose churn never affects the tree or open files we care about.
-const NOISY_DIRS: &[&str] = &[".git", "target", "node_modules", ".power-idea", "tmp", "log"];
+use search::IgnoreFilter;
 
 /// What a batch of events changed.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Changes {
-    /// Files or folders were created, removed or renamed.
-    pub structure: bool,
+    /// Files or folders that were created, removed or renamed.
+    pub structure: BTreeSet<PathBuf>,
     /// Files whose content may have changed.
     pub files: BTreeSet<PathBuf>,
 }
 
 impl Changes {
     pub fn is_empty(&self) -> bool {
-        !self.structure && self.files.is_empty()
+        self.structure.is_empty() && self.files.is_empty()
     }
 
-    /// Adds one event; paths outside `root`, in noisy folders or excluded are ignored.
-    pub fn add(&mut self, root: &Path, exclude: &[String], kind: EventKind, paths: &[PathBuf]) {
-        let paths: Vec<&PathBuf> = paths.iter().filter(|p| !ignored(root, exclude, p)).collect();
-        if paths.is_empty() {
+    /// Adds one event; git-ignored paths, noise and paths outside the project are dropped.
+    pub fn add(&mut self, filter: &IgnoreFilter, kind: EventKind, paths: &[PathBuf]) {
+        if matches!(kind, EventKind::Access(_)) {
             return;
         }
+        let paths = paths.iter().filter(|p| !filter.is_ignored(p));
         match kind {
-            EventKind::Access(_) => {}
             EventKind::Modify(ModifyKind::Data(_) | ModifyKind::Metadata(_)) => {
-                self.files.extend(paths.into_iter().cloned());
+                self.files.extend(paths.cloned());
             }
             // Create/remove/rename, and FSEvents' coarse "something changed".
             _ => {
-                self.structure = true;
-                self.files.extend(paths.into_iter().cloned());
+                for path in paths {
+                    self.structure.insert(path.clone());
+                    self.files.insert(path.clone());
+                }
             }
         }
     }
-}
 
-fn ignored(root: &Path, exclude: &[String], path: &Path) -> bool {
-    let Ok(rel) = path.strip_prefix(root) else {
-        return true;
-    };
-    let first = rel.components().next().map(|c| c.as_os_str().to_string_lossy());
-    if first.is_some_and(|f| NOISY_DIRS.contains(&f.as_ref())) {
-        return true;
+    /// A `.gitignore` changed: what is indexed may change anywhere, so the index is rebuilt.
+    pub fn touches_ignore_rules(&self) -> bool {
+        self.structure
+            .iter()
+            .chain(&self.files)
+            .any(|p| p.file_name().is_some_and(|n| n == ".gitignore"))
     }
-    exclude.iter().any(|ex| rel.starts_with(ex))
+
+    /// Whether a created or removed entry sits in a folder the Project tree shows
+    /// (the root or an expanded folder, `expanded` holding root-relative paths).
+    pub fn touches_visible_tree(&self, root: &Path, expanded: &HashSet<String>) -> bool {
+        self.structure.iter().any(|path| {
+            let Some(parent) = path.parent().and_then(|p| p.strip_prefix(root).ok()) else {
+                return false;
+            };
+            let parent = parent.to_string_lossy().replace('\\', "/");
+            parent.is_empty() || expanded.contains(&parent)
+        })
+    }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
     use std::path::{Path, PathBuf};
 
     use notify::EventKind;
     use notify::event::{CreateKind, DataChange, ModifyKind};
+    use search::IgnoreFilter;
 
     use super::Changes;
 
     #[test]
     fn classifies_events() {
         let root = Path::new("/p");
-        let exclude = vec!["vendor".to_string()];
+        let filter = IgnoreFilter::new(root, &["vendor".to_string()], &[]);
         let mut changes = Changes::default();
         let edit = EventKind::Modify(ModifyKind::Data(DataChange::Content));
-        changes.add(root, &exclude, edit, &[PathBuf::from("/p/src/a.rs")]);
-        assert!(!changes.structure);
+        changes.add(&filter, edit, &[PathBuf::from("/p/src/a.rs")]);
+        assert!(changes.structure.is_empty());
         assert!(changes.files.contains(Path::new("/p/src/a.rs")));
 
         // Noise, exclusions and paths outside the project are dropped.
         let create = EventKind::Create(CreateKind::File);
-        for path in ["/p/.git/index", "/p/target/x", "/p/vendor/gem.rb", "/other/b.rs"] {
-            changes.add(root, &exclude, create, &[PathBuf::from(path)]);
+        for path in [
+            "/p/.git/index",
+            "/p/target/x",
+            "/p/vendor/gem.rb",
+            "/other/b.rs",
+            "/p/web/node_modules/x.js",
+            "/p/src/.a.rs.swp",
+        ] {
+            changes.add(&filter, create, &[PathBuf::from(path)]);
         }
-        assert!(!changes.structure);
+        assert!(changes.structure.is_empty());
 
-        changes.add(root, &exclude, create, &[PathBuf::from("/p/new.rs")]);
-        assert!(changes.structure && changes.files.len() == 2);
+        changes.add(&filter, create, &[PathBuf::from("/p/new.rs")]);
+        assert!(changes.structure.len() == 1 && changes.files.len() == 2);
+        assert!(!changes.touches_ignore_rules());
+        changes.add(&filter, edit, &[PathBuf::from("/p/web/.gitignore")]);
+        assert!(changes.touches_ignore_rules());
+    }
+
+    #[test]
+    fn refreshes_tree_only_for_visible_folders() {
+        let root = Path::new("/p");
+        let expanded: HashSet<String> = ["app".to_string(), "app/models".to_string()].into();
+        let visible = |path: &str| {
+            Changes {
+                structure: [PathBuf::from(path)].into(),
+                ..Changes::default()
+            }
+            .touches_visible_tree(root, &expanded)
+        };
+
+        assert!(visible("/p/new.rs"));
+        assert!(visible("/p/app/models/user.rb"));
+        assert!(!visible("/p/storage/ab/cd/blob"));
+        assert!(!visible("/p/app/views/x.erb"));
     }
 }

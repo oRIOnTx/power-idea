@@ -16,6 +16,9 @@ use super::git::{GitState, kind_color, kind_letter};
 use crate::editor::{CenterTab, DiffTab};
 use crate::style;
 
+/// Rows drawn per change group: thousands of untracked files would stall every frame.
+const MAX_GROUP_ROWS: usize = 300;
+
 impl Workspace {
     pub(super) fn render_branch_card(&self, git: &GitState, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
@@ -326,15 +329,36 @@ impl Workspace {
                 cx.notify();
             }));
 
+        let hidden = if collapsed {
+            0
+        } else {
+            changes.len().saturating_sub(MAX_GROUP_ROWS)
+        };
         let rows: Vec<AnyElement> = if collapsed {
             Vec::new()
         } else {
             changes
                 .into_iter()
+                .take(MAX_GROUP_ROWS)
                 .map(|(ix, change)| self.render_change_row(git, ix, change, cx).into_any_element())
                 .collect()
         };
-        Some(v_flex().pb_1().child(header).children(rows).into_any_element())
+        let more = (hidden > 0).then(|| {
+            div()
+                .px_4()
+                .py_1()
+                .text_xs()
+                .text_color(cx.theme().muted_foreground)
+                .child(format!("… and {hidden} more"))
+        });
+        Some(
+            v_flex()
+                .pb_1()
+                .child(header)
+                .children(rows)
+                .children(more)
+                .into_any_element(),
+        )
     }
 
     pub(super) fn render_commit_box(&self, git: &GitState, cx: &mut Context<Self>) -> impl IntoElement {
@@ -470,6 +494,7 @@ impl Workspace {
                     .flex_1()
                     .overflow_y_scroll()
                     .when(groups.is_empty(), |el| el.child(clean))
+                    .children(self.render_ignore_hints(git, cx))
                     .children(groups),
             )
             .child(self.render_commit_box(git, cx))

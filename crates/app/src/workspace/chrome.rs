@@ -2,6 +2,7 @@
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::popover::Popover;
+use gpui_kit::component::progress::Progress;
 use gpui_kit::component::status_bar::StatusBar;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, TitleBar, h_flex};
@@ -193,7 +194,7 @@ impl Workspace {
             .min_w_0()
             .gap_3()
             .child(self.render_breadcrumbs(cx))
-            .when(self.index.is_empty(), |el| el.child("Indexing…"));
+            .children(self.render_index_progress());
         let right = self.active().map(|tab| {
             let pos = tab.state.read(cx).cursor_position();
             h_flex()
@@ -213,6 +214,23 @@ impl Workspace {
             .text_color(cx.theme().muted_foreground)
             .left(left)
             .right(right.unwrap_or_else(h_flex).child(servers).child(mcp))
+    }
+
+    /// "Indexing… 12 340 files" with a bar once the total can be estimated.
+    fn render_index_progress(&self) -> Option<AnyElement> {
+        let progress = self.indexer.progress.as_ref()?;
+        let found = progress.found.load(std::sync::atomic::Ordering::Relaxed);
+        let label = format!("Indexing… {found} files");
+        let chip = h_flex().gap_1p5().whitespace_nowrap().child(label);
+        let chip = match progress.percent() {
+            Some(percent) => chip.child(
+                div()
+                    .w(px(80.))
+                    .child(Progress::new("index-progress").value(percent)),
+            ),
+            None => chip,
+        };
+        Some(chip.into_any_element())
     }
 
     /// Status bar chip for one language server: starting / indexing / ready / failed.

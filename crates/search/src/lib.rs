@@ -1,9 +1,12 @@
 //! Project-wide search primitives: file index with fuzzy matching and
 //! plain-text "find in files". UI-agnostic so it can be reused by any frontend.
 
+mod ignore_filter;
 mod rank;
 mod replace;
 mod words;
+
+pub use ignore_filter::IgnoreFilter;
 
 pub use rank::{completion_tier, rank_completions};
 pub use replace::{match_ranges, replace_all};
@@ -65,6 +68,11 @@ impl FileIndex {
     }
 
     pub fn build_excluding(root: impl Into<PathBuf>, exclude: &[String]) -> Self {
+        Self::build_with_progress(root, exclude, &AtomicUsize::new(0))
+    }
+
+    /// Like [`Self::build_excluding`], counting found files in `found` as it walks.
+    pub fn build_with_progress(root: impl Into<PathBuf>, exclude: &[String], found: &AtomicUsize) -> Self {
         let root = root.into();
         let files = Mutex::new(Vec::new());
 
@@ -78,6 +86,7 @@ impl FileIndex {
                 {
                     let rel = rel.to_string_lossy().replace('\\', "/");
                     files.lock().unwrap_or_else(PoisonError::into_inner).push(rel);
+                    found.fetch_add(1, Ordering::Relaxed);
                 }
                 WalkState::Continue
             })
@@ -86,6 +95,81 @@ impl FileIndex {
         let mut files = files.into_inner().unwrap_or_else(PoisonError::into_inner);
         files.sort_unstable();
         Self { root, files }
+    }
+
+    /// Updates the index for created, removed or renamed `paths` (absolute) without
+    /// walking the whole project: a file is added or dropped, a new folder is walked
+    /// on its own. Returns whether the index changed.
+    pub fn apply_changes<'a>(
+        &mut self,
+        paths: impl IntoIterator<Item = &'a Path>,
+        filter: &IgnoreFilter,
+    ) -> bool {
+        let mut changed = false;
+        for path in paths {
+            let Ok(rel) = path.strip_prefix(&self.root) else {
+                continue;
+            };
+            let rel = rel.to_string_lossy().replace('\\', "/");
+            if rel.is_empty() {
+                continue;
+            }
+            changed |= self.remove_under(&rel);
+            if filter.is_ignored(path) {
+                continue;
+            }
+            if path.is_file() {
+                changed |= self.insert(rel);
+            } else if path.is_dir() {
+                for file in Self::build_excluding(path, &[]).files {
+                    if !filter.is_ignored(&path.join(&file)) {
+                        changed |= self.insert(format!("{rel}/{file}"));
+                    }
+                }
+            }
+        }
+        changed
+    }
+
+    /// Project-relative paths of the indexed `.gitignore` files.
+    pub fn gitignores(&self) -> Vec<String> {
+        self.files
+            .iter()
+            .filter(|f| file_name(f) == ".gitignore")
+            .cloned()
+            .collect()
+    }
+
+    fn insert(&mut self, rel: String) -> bool {
+        match self.files.binary_search(&rel) {
+            Ok(_) => false,
+            Err(ix) => {
+                self.files.insert(ix, rel);
+                true
+            }
+        }
+    }
+
+    /// Removes `rel` and, if it was a folder, everything under it.
+    fn remove_under(&mut self, rel: &str) -> bool {
+        let before = self.files.len();
+        let dir = format!("{rel}/");
+        // Paths starting with `rel` are contiguous in sorted order; siblings such as
+        // `rel.rs` interleave with `rel/…` there, so the range is filtered.
+        let start = self.files.partition_point(|f| f.as_str() < rel);
+        let len = self
+            .files
+            .iter()
+            .skip(start)
+            .take_while(|f| f.starts_with(rel))
+            .count();
+        let kept: Vec<String> = self
+            .files
+            .drain(start..start + len)
+            .filter(|f| f != rel && !f.starts_with(&dir))
+            .collect();
+        self.files.splice(start..start, kept);
+        before != self.files.len()
     }
 
     pub fn root(&self) -> &Path {
@@ -321,6 +405,33 @@ mod tests {
         assert!(index.files().contains(&"src/main.rs".to_string()));
         assert!(index.files().contains(&".gitignore".to_string()));
         assert!(!index.files().iter().any(|f| f.starts_with("target/")));
+    }
+
+    #[test]
+    fn applies_changes_incrementally() {
+        let dir = fixture();
+        let mut index = FileIndex::build(dir.path());
+        let filter = IgnoreFilter::new(dir.path(), &[], &index.gitignores());
+        dir.write("src/new.rs", "");
+        dir.write("src/new/deep.rs", "");
+        dir.write("target/debug/more.rs", "");
+        fs::remove_file(dir.path().join("README.md")).unwrap();
+        let paths =
+            ["src/new.rs", "src/new", "target/debug/more.rs", "README.md"].map(|p| dir.path().join(p));
+
+        assert!(index.apply_changes(paths.iter().map(PathBuf::as_path), &filter));
+        let files = index.files();
+        assert!(files.contains(&"src/new.rs".to_string()));
+        assert!(files.contains(&"src/new/deep.rs".to_string()));
+        assert!(!files.iter().any(|f| f.starts_with("target/") || f == "README.md"));
+        assert!(files.is_sorted());
+
+        // Removing a folder drops its files but keeps look-alike siblings.
+        fs::remove_dir_all(dir.path().join("src/new")).unwrap();
+        assert!(index.apply_changes([dir.path().join("src/new").as_path()], &filter));
+        assert!(index.files().contains(&"src/new.rs".to_string()));
+        assert!(!index.files().contains(&"src/new/deep.rs".to_string()));
+        assert!(!index.apply_changes([dir.path().join("src/new").as_path()], &filter));
     }
 
     #[test]
