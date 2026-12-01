@@ -137,8 +137,11 @@ fn load_settings(scope: Scope, path: &Path) -> Loaded {
             findings: vec![Finding::new(
                 Severity::Warning,
                 path,
-                "Settings file is not valid JSON",
-                format!("Claude Code may ignore it, with every rule in it: {err}"),
+                format!("{} is not valid JSON", scope.label()),
+                format!(
+                    "Claude Code may ignore it, with every rule in it: {err} ({}).",
+                    path.display()
+                ),
             )],
         },
     }
@@ -206,7 +209,10 @@ mod tests {
             titles.iter().any(|t| t.contains("turns the sandbox off")),
             "{titles:?}"
         );
-        assert!(titles.iter().any(|t| t.contains("not valid JSON")), "{titles:?}");
+        assert!(
+            titles.contains(&".claude/settings.local.json is not valid JSON"),
+            "{titles:?}"
+        );
         assert!(
             findings.iter().all(|f| !f.detail.contains("ghp_")),
             "secret values are never shown"
