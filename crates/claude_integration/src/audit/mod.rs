@@ -6,6 +6,7 @@ mod settings;
 mod text;
 
 pub mod fix;
+pub mod repair;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -23,13 +24,18 @@ pub enum Severity {
     Critical,
 }
 
-/// What a button can do about a finding (always in the user's `~/.claude`, on request).
+/// What a button can do about a finding, on request. `AddRules` and `HardenSettings` write the
+/// user's `~/.claude`; `RepairJson` and `SecureFile` write the finding's own file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Fix {
     /// Append the security rules template to `~/.claude/CLAUDE.md`.
     AddRules,
     /// Merge the hardened settings template into `~/.claude/settings.json`.
     HardenSettings,
+    /// Remove comments and trailing commas from the finding's file (any scope).
+    RepairJson,
+    /// Turn the sandbox on and the bypass switches off in the finding's file (any scope).
+    SecureFile,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -134,15 +140,18 @@ fn load_settings(scope: Scope, path: &Path) -> Loaded {
         },
         Err(err) => Loaded {
             layer: None,
-            findings: vec![Finding::new(
-                Severity::Warning,
-                path,
-                format!("{} is not valid JSON", scope.label()),
-                format!(
-                    "Claude Code may ignore it, with every rule in it: {err} ({}).",
-                    path.display()
-                ),
-            )],
+            findings: vec![
+                Finding::new(
+                    Severity::Warning,
+                    path,
+                    format!("{} is not valid JSON", scope.label()),
+                    format!(
+                        "Claude Code may ignore it, with every rule in it: {err} ({}).",
+                        path.display()
+                    ),
+                )
+                .fix(Fix::RepairJson),
+            ],
         },
     }
 }

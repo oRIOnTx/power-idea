@@ -330,7 +330,10 @@ is in the working tree only.
       `<config>/claude/security-rules.md` / `security-settings.json` (Edit … template buttons create them). After a fix the
       notification lists every change (`sandbox.enabled: false → true`, `permissions.deny + …`), the backup, and the
       warnings a re-check still reports (set in project files or needing a manual edit) — one notification that
-      replaces the check's own, so "up to date" and a warning never show side by side
+      replaces the check's own, so "up to date" and a warning never show side by side. Repair JSON (comments, trailing commas, BOM;
+      otherwise the error's line) and Secure (sandbox on, `bypassPermissions` / `skipDangerousModePermissionPrompt`
+      removed, `enableAllProjectMcpServers` off) fix the finding's own file in any scope (`audit::repair`); project
+      files ask first and back up to `<config>/claude/backups/`. Check again reports what was resolved / is new
 - [x] **Versioning from git** (spec `docs/backlog/versioning-and-changelogs.md`): `scripts/version.sh` (annotated
       `v*` tag → version, commit count → build, `X.Y.Z (N)` on a tag / `X.Y.Z-dev.N+sha[.dirty]` after it,
       `APP_VERSION`/`APP_BUILD` without git) feeds `build.rs`, the bundle's Info.plist and the Welcome / About

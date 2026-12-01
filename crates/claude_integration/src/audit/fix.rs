@@ -136,7 +136,7 @@ fn short(value: &Value) -> String {
 }
 
 /// Writes through a temporary file, so a crash never leaves Claude Code half a file.
-fn write_atomic(path: &Path, text: &str) -> Result<()> {
+pub(super) fn write_atomic(path: &Path, text: &str) -> Result<()> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
     }

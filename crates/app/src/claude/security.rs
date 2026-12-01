@@ -12,14 +12,15 @@ use gpui_kit::*;
 
 use super::folder::tilde;
 use crate::style::{dialog_button, signal_dot};
-use crate::workspace::Workspace;
+use crate::workspace::{AuditNotify, Workspace, fix_label};
 
 pub(super) fn group(workspace: WeakEntity<Workspace>) -> SettingGroup {
     SettingGroup::new()
         .title("Security check")
         .description(
             "Checks ~/.claude and this project's .claude/, CLAUDE.md and .mcp.json when the project opens: \
-             sandbox, permission rules, secrets. Fixes write only to ~/.claude, from the templates below.",
+             sandbox, permission rules, secrets. Fixes back every file up; project files change only after \
+             you confirm. Harden and the rules use the templates below.",
         )
         .item(SettingItem::render(move |_, _, cx| render(&workspace, cx)))
 }
@@ -55,24 +56,30 @@ fn actions(workspace: &WeakEntity<Workspace>) -> Div {
             dialog_button("audit-check")
                 .label("Check again")
                 .on_click(move |_, _, cx| {
-                    check.update(cx, |ws, cx| ws.check_claude_config(false, cx)).ok();
+                    check
+                        .update(cx, |ws, cx| ws.check_claude_config(AuditNotify::Report, cx))
+                        .ok();
                 }),
         )
         .child(
             dialog_button("audit-harden-all")
                 .label("Harden settings")
-                .on_click(move |_, _, cx| {
+                .on_click(move |_, window, cx| {
                     harden
-                        .update(cx, |ws, cx| ws.apply_claude_fix(Fix::HardenSettings, cx))
+                        .update(cx, |ws, cx| {
+                            ws.request_claude_fix(Fix::HardenSettings, None, window, cx);
+                        })
                         .ok();
                 }),
         )
         .child(
             dialog_button("audit-rules-all")
                 .label("Add security rules")
-                .on_click(move |_, _, cx| {
+                .on_click(move |_, window, cx| {
                     rules
-                        .update(cx, |ws, cx| ws.apply_claude_fix(Fix::AddRules, cx))
+                        .update(cx, |ws, cx| {
+                            ws.request_claude_fix(Fix::AddRules, None, window, cx);
+                        })
                         .ok();
                 }),
         )
@@ -107,15 +114,13 @@ fn row(ix: usize, finding: &Finding, workspace: &WeakEntity<Workspace>, cx: &App
     };
     let (open_ws, path) = (workspace.clone(), finding.file.clone());
     let fix_button = finding.fix.map(|fix| {
-        let ws = workspace.clone();
-        let label = match fix {
-            Fix::HardenSettings => "Harden",
-            Fix::AddRules => "Add rules",
-        };
+        let (ws, file) = (workspace.clone(), finding.file.clone());
         dialog_button(("audit-fix", ix))
-            .label(label)
-            .on_click(move |_, _, cx| {
-                ws.update(cx, |ws, cx| ws.apply_claude_fix(fix, cx)).ok();
+            .label(fix_label(fix))
+            .on_click(move |_, window, cx| {
+                let file = Some(file.clone());
+                ws.update(cx, |ws, cx| ws.request_claude_fix(fix, file, window, cx))
+                    .ok();
             })
     });
     h_flex()

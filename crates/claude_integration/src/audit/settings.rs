@@ -72,11 +72,11 @@ fn sandbox(layers: &[Layer], user_settings: &Path) -> Vec<Finding> {
                     "Bash commands run with your full user rights: every file, key and network host they can reach. \
                      Remove \"sandbox\": {\"enabled\": false}.",
                 );
-                findings.push(if layer.scope == Scope::User {
-                    finding.fix(Fix::HardenSettings)
+                findings.push(finding.fix(if layer.scope == Scope::User {
+                    Fix::HardenSettings
                 } else {
-                    finding
-                });
+                    Fix::SecureFile
+                }));
             }
             None => {}
         }
@@ -141,28 +141,37 @@ fn permissions(layer: &Layer) -> Vec<Finding> {
     let mut findings = Vec::new();
     let label = layer.scope.label();
     if layer.get("/permissions/defaultMode").and_then(Value::as_str) == Some("bypassPermissions") {
-        findings.push(Finding::new(
-            Severity::Critical,
-            &layer.path,
-            format!("{label} skips every permission prompt"),
-            "defaultMode \"bypassPermissions\" lets Claude run any tool without asking.",
-        ));
+        findings.push(
+            Finding::new(
+                Severity::Critical,
+                &layer.path,
+                format!("{label} skips every permission prompt"),
+                "defaultMode \"bypassPermissions\" lets Claude run any tool without asking.",
+            )
+            .fix(Fix::SecureFile),
+        );
     }
     if layer.get("/skipDangerousModePermissionPrompt") == Some(&Value::Bool(true)) {
-        findings.push(Finding::new(
-            Severity::Warning,
-            &layer.path,
-            format!("{label} hides the bypass-permissions warning"),
-            "skipDangerousModePermissionPrompt: true starts the dangerous mode without confirmation.",
-        ));
+        findings.push(
+            Finding::new(
+                Severity::Warning,
+                &layer.path,
+                format!("{label} hides the bypass-permissions warning"),
+                "skipDangerousModePermissionPrompt: true starts the dangerous mode without confirmation.",
+            )
+            .fix(Fix::SecureFile),
+        );
     }
     if layer.get("/enableAllProjectMcpServers") == Some(&Value::Bool(true)) {
-        findings.push(Finding::new(
-            Severity::Warning,
-            &layer.path,
-            format!("{label} trusts every project MCP server"),
-            "enableAllProjectMcpServers: true starts any server a cloned repository lists in .mcp.json.",
-        ));
+        findings.push(
+            Finding::new(
+                Severity::Warning,
+                &layer.path,
+                format!("{label} trusts every project MCP server"),
+                "enableAllProjectMcpServers: true starts any server a cloned repository lists in .mcp.json.",
+            )
+            .fix(Fix::SecureFile),
+        );
     }
     let (mut critical, mut risky) = (Vec::new(), Vec::new());
     for rule in layer.strings("/permissions/allow") {
@@ -471,7 +480,11 @@ mod tests {
         );
         assert_eq!(project_off.len(), 1);
         assert_eq!(project_off[0].severity, Severity::Critical);
-        assert_eq!(project_off[0].fix, None, "the IDE does not edit project files");
+        assert_eq!(
+            project_off[0].fix,
+            Some(Fix::SecureFile),
+            "fixed in the project file"
+        );
     }
 
     #[test]

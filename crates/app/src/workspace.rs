@@ -28,6 +28,7 @@ mod change_select;
 mod chrome;
 mod ci_tab;
 mod claude_audit;
+pub use claude_audit::{AuditNotify, fix_label};
 mod claude_terminal;
 mod close_confirm;
 mod code_nav;
@@ -278,7 +279,7 @@ impl Workspace {
         workspace.start_lsp_event_loop(cx);
         workspace.preload_language_servers(cx);
         workspace.start_extensions(window, cx);
-        workspace.check_claude_config(true, cx);
+        workspace.check_claude_config(AuditNotify::Warnings, cx);
         let this = cx.entity().downgrade();
         window.defer(cx, move |window, cx| {
             this.update(cx, |ws, cx| ws.restore_session(window, cx)).ok();
