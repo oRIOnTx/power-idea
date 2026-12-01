@@ -5,6 +5,7 @@ pub mod audit;
 pub mod home;
 pub mod launcher;
 pub mod legacy;
+pub mod plugins;
 pub mod settings;
 
 pub use settings::{ClaudeDir, ClaudeSettings};

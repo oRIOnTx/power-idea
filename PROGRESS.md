@@ -303,6 +303,17 @@ is in the working tree only.
 - [x] **Claude folder** section in Settings → Claude Code: Edit Claude settings (`~/.claude/settings.json`),
       Edit global rules (`~/.claude/CLAUDE.md`, Markdown preview), Open ~/.claude; a missing file is created only
       on click (`{}` / empty, `claude_integration::home::ensure_file`, never overwrites).
+- [x] **Settings → Recommended Plugins** (2026-12-01, `claude_integration::plugins`, `crates/app/src/plugins/`,
+      `workspace/plugin_runs.rs`): curated catalog in `crates/claude_integration/catalog/recommended_plugins.toml`
+      (39 entries, every plugin checked against `claude-plugins-official`; `--ignored` test re-checks the local
+      marketplace clone; unsafe names / mismatched `install_command` rejected, `verified = false` hidden). Views: All,
+      Starter pack (essential), 8 categories with counts; search + tier / source / installed filters; "Recommended
+      for this project" from root markers (Cargo.toml, Gemfile, package.json, …). Status from `claude plugin list
+      --json` (scope-aware: project/local installs count only in their project) + update available from the
+      marketplace.json version; skeletons while detecting; Refresh. Install / Update / Uninstall (confirmed, with
+      `--scope`) / Starter pack (dialog with exact commands) run in a visible "Claude · …" run tab through a
+      `/bin/sh` script with `[i/n]` progress and failures; when it ends the page re-detects and a failure goes to
+      the error journal. Third-party / community plugins: warning on the card and a confirmation before install.
 - [x] **Claude Code security check** (2026-12-01, `claude_integration::audit`, `workspace/claude_audit.rs`,
       `claude/security.rs`): on project open, reads `~/.claude/{settings.json,CLAUDE.md}` and the project's
       `.claude/settings{,.local}.json`, `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `.mcp.json`. Flags: sandbox
@@ -476,6 +487,8 @@ Other candidates: Database gaps below.
 - Error journal: UI not clicked through by hand; native crashes (SIGSEGV, aborts in foreign code) are not
   captured (TODO in the crate docs); release builds are stripped, so their backtraces have no symbols and the
   fingerprint falls back to the message
+- Recommended Plugins: UI not clicked through or screenshotted (osascript has no Accessibility permission here);
+  the run tab is a plain "Claude · …" run tab, not a Claude session tab (⌘Esc would restart it as `claude`)
 - Claude Code security check: notification and settings group not clicked through by hand; no re-check
   when the files change (only on project open, Check again and after a fix)
 - Claude Code section: UI not clicked through by hand (logic is unit-tested, hooks via --settings verified once

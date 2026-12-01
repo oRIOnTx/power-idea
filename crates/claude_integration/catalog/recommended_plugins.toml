@@ -1,0 +1,556 @@
+# Recommended Claude Code plugins, shown in Settings → Recommended Plugins.
+#
+# Every `plugin` entry was checked on 2026-12-01 against the official marketplace
+# (anthropics/claude-plugins-official, `.claude-plugin/marketplace.json`, and
+# `claude plugin list --json --available`, Claude Code 2.1.323). Re-check before adding one:
+#   cargo test -p claude_integration -- --ignored catalog_matches_marketplace
+# An entry that cannot be verified gets `verified = false` and stays hidden.
+#
+# tier:   essential (Starter pack) | recommended | nice_to_have
+# source: official (Anthropic) | third_party (a vendor's own plugin) | community (an individual's)
+# stacks: project kinds it fits (see plugins::stack), or ["any"]
+# kind:   plugin (default) | guide (advice card, nothing to install)
+# install_command is shown to the user; the IDE runs the command it builds from id + marketplace
+# (a test keeps both equal), never this text.
+
+# ── Security ─────────────────────────────────────────────────────────────────────────────
+
+[[plugin]]
+id = "security-guidance"
+name = "Security Guidance"
+category = "security"
+tier = "essential"
+source = "official"
+marketplace = "claude-plugins-official"
+install_command = "claude plugin install security-guidance@claude-plugins-official"
+description = "Pattern-based warnings on edits, an LLM review of the diff when Claude stops, and an agentic commit reviewer."
+why_it_matters = "Catches injection, unsafe eval and leaked secrets in code the agent just wrote, before you commit it."
+stacks = ["any"]
+homepage_url = "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/security-guidance"
+
+[[plugin]]
+id = "claude-security"
+name = "Claude Security"
+category = "security"
+tier = "recommended"
+source = "official"
+marketplace = "claude-plugins-official"
+install_command = "claude plugin install claude-security@claude-plugins-official"
+description = "A team of agents maps the attack surface, hunts for exploitable flaws, challenges every finding and proposes patches."
+why_it_matters = "A deliberate security audit of the whole codebase, not just the last diff."
+stacks = ["any"]
+homepage_url = "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/claude-security"
+
+[[plugin]]
+id = "semgrep"
+name = "Semgrep"
+category = "security"
+tier = "nice_to_have"
+source = "third_party"
+marketplace = "claude-plugins-official"
+install_command = "claude plugin install semgrep@claude-plugins-official"
+description = "Semgrep's static analysis catches vulnerabilities in real time and guides Claude toward secure code."
+why_it_matters = "Deterministic rules back up the model's judgement on every change."
+stacks = ["any"]
+homepage_url = "https://github.com/semgrep/mcp-marketplace"
+
+[[plugin]]
+id = "sonarqube"
+name = "SonarQube"
+category = "security"
+tier = "nice_to_have"
+source = "third_party"
+marketplace = "claude-plugins-official"
+install_command = "claude plugin install sonarqube@claude-plugins-official"
+description = "Enforces SonarQube code quality and security rules, including secrets scanning, inside the agent loop."
+why_it_matters = "Teams already on SonarQube get the same quality gate for agent-written code."
+requires = "SonarQube Server or Cloud"
+stacks = ["any"]
+homepage_url = "https://www.sonarsource.com"
+
+[[plugin]]
+id = "aikido"
+name = "Aikido Security"
+category = "security"
+tier = "nice_to_have"
+source = "third_party"
+marketplace = "claude-plugins-official"
+install_command = "claude plugin install aikido@claude-plugins-official"
+description = "SAST, secrets and infrastructure-as-code scanning through the Aikido MCP server."
+why_it_matters = "Secret and IaC checks on code the agent generates."
+requires = "Aikido account"
+stacks = ["any"]
+homepage_url = "https://github.com/AikidoSec/aikido-claude-plugin"
+
+# ── Code quality & Review ────────────────────────────────────────────────────────────────
+
+[[plugin]]
+id = "code-review"
+name = "Code Review"
+category = "review"
+tier = "essential"
+source = "official"
+marketplace = "claude-plugins-official"
+install_command = "claude plugin install code-review@claude-plugins-official"
+description = "/code-review: several specialised agents review a pull request; confidence scoring filters false positives."
+why_it_matters = "A second, independent pass over the agent's work before a human spends time on it."
+stacks = ["any"]
+homepage_url = "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/code-review"
+
+[[plugin]]
+id = "pr-review-toolkit"
+name = "PR Review Toolkit"
+category = "review"
+tier = "recommended"
+source = "official"
+marketplace = "claude-plugins-official"
+install_command = "claude plugin install pr-review-toolkit@claude-plugins-official"
+description = "Review agents for comments, tests, error handling, type design and simplification, run by /review-pr."
+why_it_matters = "Its silent-failure-hunter and pr-test-analyzer find swallowed errors and untested paths."
+stacks = ["any"]
+homepage_url = "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/pr-review-toolkit"
+
+[[plugin]]
+id = "code-simplifier"
+name = "Code Simplifier"
+category = "review"
+tier = "recommended"
+source = "official"
+marketplace = "claude-plugins-official"
+install_command = "claude plugin install code-simplifier@claude-plugins-official"
+description = "An agent that refines recently changed code for clarity and consistency without changing behaviour."
+why_it_matters = "Agents over-build; this trims the result before it becomes your maintenance burden."
+stacks = ["any"]
+homepage_url = "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/code-simplifier"
+
+[[plugin]]
+id = "coderabbit"
+name = "CodeRabbit"
+category = "review"
+tier = "nice_to_have"
+source = "third_party"
+marketplace = "claude-plugins-official"
+install_command = "claude plugin install coderabbit@claude-plugins-official"
+description = "External review by CodeRabbit's own AI and 40+ static analyzers."
+why_it_matters = "A reviewer that is not the same model that wrote the code."
+requires = "CodeRabbit account"
+stacks = ["any"]
+homepage_url = "https://github.com/coderabbitai/skills"
+
+# ── Testing & Bug hunting ────────────────────────────────────────────────────────────────
+
+[[plugin]]
+id = "playwright"
+name = "Playwright"
+category = "testing"
+tier = "recommended"
+source = "third_party"
+marketplace = "claude-plugins-official"
+install_command = "claude plugin install playwright@claude-plugins-official"
+description = "Microsoft's Playwright MCP server: Claude drives a browser, clicks, fills forms and takes screenshots."
+why_it_matters = "The agent can check a web change end to end instead of claiming it works."
+requires = "Node.js (npx)"
+stacks = ["js", "ruby", "python", "php"]
+homepage_url = "https://github.com/anthropics/claude-plugins-official/tree/main/external_plugins/playwright"
+
+[[plugin]]
+id = "chrome-devtools-mcp"
+name = "Chrome DevTools"
+category = "testing"
+tier = "nice_to_have"
+source = "third_party"
+marketplace = "claude-plugins-official"
+install_command = "claude plugin install chrome-devtools-mcp@claude-plugins-official"
+description = "Control and inspect a live Chrome: performance traces, network requests, console messages."
+why_it_matters = "Front-end bugs get debugged from real browser evidence."
+requires = "Google Chrome, Node.js"
+stacks = ["js", "ruby", "python", "php"]
+homepage_url = "https://github.com/ChromeDevTools/chrome-devtools-mcp"
+
+[[plugin]]
+id = "superpowers"
+name = "Superpowers"
+category = "testing"
+tier = "recommended"
+source = "community"
+marketplace = "claude-plugins-official"
+install_command = "claude plugin install superpowers@claude-plugins-official"
+description = "Skills for brainstorming, subagent-driven development with review, systematic debugging and red/green TDD."
+why_it_matters = "Makes test-first and root-cause debugging the agent's default habit."
+stacks = ["any"]
+homepage_url = "https://github.com/obra/superpowers"
+
+[[plugin]]
+id = "bug-hunting"
+kind = "guide"
+name = "Bug hunting, without a dedicated plugin"
+category = "testing"
+tier = "recommended"
+source = "official"
+description = "The official marketplace has no regression bug-hunter. Combine PR Review Toolkit (silent-failure-hunter, pr-test-analyzer), Code Review and Superpowers' systematic debugging."
+why_it_matters = "Ask Claude to write a failing test first, then fix: the test stays as a regression guard."
+stacks = ["any"]
+homepage_url = "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/pr-review-toolkit"
+
+# ── Code intelligence (LSP) ──────────────────────────────────────────────────────────────
+
+[[plugin]]
+id = "rust-analyzer-lsp"
+name = "Rust (rust-analyzer)"
+category = "lsp"
+tier = "recommended"
+source = "official"
+marketplace = "claude-plugins-official"
+install_command = "claude plugin install rust-analyzer-lsp@claude-plugins-official"
+description = "rust-analyzer for Claude Code: definitions, references and diagnostics in .rs files."
+why_it_matters = "Claude navigates by symbols and sees compile errors instead of grepping."
+requires = "rust-analyzer"
+stacks = ["rust"]
+homepage_url = "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/rust-analyzer-lsp"
+
+[[plugin]]
+id = "typescript-lsp"
+name = "TypeScript / JavaScript"
+category = "lsp"
+tier = "recommended"
+source = "official"
+marketplace = "claude-plugins-official"
+install_command = "claude plugin install typescript-lsp@claude-plugins-official"
+description = "typescript-language-server for TypeScript and JavaScript code intelligence."
+why_it_matters = "Type errors surface while Claude edits, not in CI."
+requires = "typescript-language-server"
+stacks = ["js"]
+homepage_url = "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/typescript-lsp"
+
+[[plugin]]
+id = "ruby-lsp"
+name = "Ruby (ruby-lsp)"
+category = "lsp"
+tier = "recommended"
+source = "official"
+marketplace = "claude-plugins-official"
+install_command = "claude plugin install ruby-lsp@claude-plugins-official"
+description = "Shopify's ruby-lsp for .rb, .rake, .gemspec, .ru and .erb files."
+why_it_matters = "Go-to-definition across a Rails app instead of guessing file names."
+requires = "ruby-lsp gem"
+stacks = ["ruby"]
+homepage_url = "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/ruby-lsp"
+
+[[plugin]]
+id = "pyright-lsp"
+name = "Python (Pyright)"
+category = "lsp"
+tier = "recommended"
+source = "official"
+marketplace = "claude-plugins-official"
+install_command = "claude plugin install pyright-lsp@claude-plugins-official"
+description = "Pyright type checking and code intelligence for Python."
+why_it_matters = "Type errors and wrong imports show up as Claude edits."
+requires = "pyright"
+stacks = ["python"]
+homepage_url = "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/pyright-lsp"
+
+[[plugin]]
+id = "gopls-lsp"
+name = "Go (gopls)"
+category = "lsp"
+tier = "recommended"
+source = "official"
+marketplace = "claude-plugins-official"
+install_command = "claude plugin install gopls-lsp@claude-plugins-official"
+description = "gopls for Go code intelligence and refactoring."
+why_it_matters = "Exact references and renames in Go packages."
+requires = "gopls"
+stacks = ["go"]
+homepage_url = "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/gopls-lsp"
+
+[[plugin]]
+id = "php-lsp"
+name = "PHP (Intelephense)"
+category = "lsp"
+tier = "recommended"
+source = "official"
+marketplace = "claude-plugins-official"
+install_command = "claude plugin install php-lsp@claude-plugins-official"
+description = "Intelephense for PHP code intelligence."
+why_it_matters = "Symbol navigation in large PHP codebases."
+requires = "intelephense"
+stacks = ["php"]
+homepage_url = "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/php-lsp"
+
+[[plugin]]
+id = "jdtls-lsp"
+name = "Java (JDT.LS)"
+category = "lsp"
+tier = "recommended"
+source = "official"
+marketplace = "claude-plugins-official"
+install_command = "claude plugin install jdtls-lsp@claude-plugins-official"
+description = "Eclipse JDT Language Server for Java code intelligence."
+why_it_matters = "Type-aware navigation through Java class hierarchies."
+requires = "jdtls"
+stacks = ["java"]
+homepage_url = "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/jdtls-lsp"
+
+[[plugin]]
+id = "kotlin-lsp"
+name = "Kotlin"
+category = "lsp"
+tier = "recommended"
+source = "official"
+marketplace = "claude-plugins-official"
+install_command = "claude plugin install kotlin-lsp@claude-plugins-official"
+description = "Kotlin language server for code intelligence."
+why_it_matters = "Symbol-level understanding of Kotlin projects."
+requires = "kotlin-lsp"
+stacks = ["kotlin"]
+homepage_url = "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/kotlin-lsp"
+
+[[plugin]]
+id = "csharp-lsp"
+name = "C#"
+category = "lsp"
+tier = "recommended"
+source = "official"
+marketplace = "claude-plugins-official"
+install_command = "claude plugin install csharp-lsp@claude-plugins-official"
+description = "csharp-ls for C# code intelligence."
+why_it_matters = "Navigation and diagnostics across .NET solutions."
+requires = "csharp-ls"
+stacks = ["csharp"]
+homepage_url = "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/csharp-lsp"
+
+[[plugin]]
+id = "swift-lsp"
+name = "Swift (SourceKit-LSP)"
+category = "lsp"
+tier = "recommended"
+source = "official"
+marketplace = "claude-plugins-official"
+install_command = "claude plugin install swift-lsp@claude-plugins-official"
+description = "SourceKit-LSP for Swift code intelligence."
+why_it_matters = "Compiler-accurate navigation in Swift packages."
+requires = "sourcekit-lsp (Xcode)"
+stacks = ["swift"]
+homepage_url = "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/swift-lsp"
+
+[[plugin]]
+id = "clangd-lsp"
+name = "C / C++ (clangd)"
+category = "lsp"
+tier = "recommended"
+source = "official"
+marketplace = "claude-plugins-official"
+install_command = "claude plugin install clangd-lsp@claude-plugins-official"
+description = "clangd for C and C++ code intelligence."
+why_it_matters = "Headers, macros and overloads resolved the way the compiler sees them."
+requires = "clangd"
+stacks = ["c"]
+homepage_url = "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/clangd-lsp"
+
+[[plugin]]
+id = "lua-lsp"
+name = "Lua"
+category = "lsp"
+tier = "nice_to_have"
+source = "official"
+marketplace = "claude-plugins-official"
+install_command = "claude plugin install lua-lsp@claude-plugins-official"
+description = "lua-language-server for Lua code intelligence."
+why_it_matters = "Definitions and diagnostics in Lua scripts and configs."
+requires = "lua-language-server"
+stacks = ["lua"]
+homepage_url = "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/lua-lsp"
+
+[[plugin]]
+id = "serena"
+name = "Serena"
+category = "lsp"
+tier = "nice_to_have"
+source = "third_party"
+marketplace = "claude-plugins-official"
+install_command = "claude plugin install serena@claude-plugins-official"
+description = "Semantic code analysis MCP server built on language servers: symbol search, references, refactoring help."
+why_it_matters = "Symbol-level tools for many languages at once."
+requires = "uv (uvx)"
+stacks = ["any"]
+homepage_url = "https://github.com/anthropics/claude-plugins-official/tree/main/external_plugins/serena"
+
+# ── Git & Workflow ───────────────────────────────────────────────────────────────────────
+
+[[plugin]]
+id = "commit-commands"
+name = "Commit Commands"
+category = "git"
+tier = "essential"
+source = "official"
+marketplace = "claude-plugins-official"
+install_command = "claude plugin install commit-commands@claude-plugins-official"
+description = "/commit, /commit-push-pr and /clean_gone for everyday git workflows."
+why_it_matters = "Consistent, well-described commits instead of ad-hoc git commands."
+stacks = ["any"]
+homepage_url = "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/commit-commands"
+
+[[plugin]]
+id = "feature-dev"
+name = "Feature Dev"
+category = "git"
+tier = "recommended"
+source = "official"
+marketplace = "claude-plugins-official"
+install_command = "claude plugin install feature-dev@claude-plugins-official"
+description = "/feature-dev: explorer, architect and reviewer agents walk a feature from codebase study to review."
+why_it_matters = "Forces understanding and a plan before the agent writes code."
+stacks = ["any"]
+homepage_url = "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/feature-dev"
+
+[[plugin]]
+id = "github"
+name = "GitHub"
+category = "git"
+tier = "recommended"
+source = "third_party"
+marketplace = "claude-plugins-official"
+install_command = "claude plugin install github@claude-plugins-official"
+description = "GitHub's official MCP server: issues, pull requests, code review and repository search."
+why_it_matters = "Claude reads the issue and the PR discussion itself instead of you pasting them."
+requires = "GITHUB_PERSONAL_ACCESS_TOKEN"
+stacks = ["any"]
+homepage_url = "https://github.com/anthropics/claude-plugins-official/tree/main/external_plugins/github"
+
+[[plugin]]
+id = "hookify"
+name = "Hookify"
+category = "git"
+tier = "nice_to_have"
+source = "official"
+marketplace = "claude-plugins-official"
+install_command = "claude plugin install hookify@claude-plugins-official"
+description = "Create hooks that block unwanted behaviour, from simple Markdown rules or from the conversation."
+why_it_matters = "Turn \"never do X again\" into an enforced rule, not a hope."
+stacks = ["any"]
+homepage_url = "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/hookify"
+
+[[plugin]]
+id = "gitlab"
+name = "GitLab"
+category = "git"
+tier = "nice_to_have"
+source = "third_party"
+marketplace = "claude-plugins-official"
+install_command = "claude plugin install gitlab@claude-plugins-official"
+description = "GitLab integration: repositories, merge requests, CI/CD pipelines, issues and wikis."
+why_it_matters = "The GitHub plugin's counterpart for GitLab teams."
+requires = "GitLab access token"
+stacks = ["any"]
+homepage_url = "https://github.com/anthropics/claude-plugins-official/tree/main/external_plugins/gitlab"
+
+# ── Frontend & Design ────────────────────────────────────────────────────────────────────
+
+[[plugin]]
+id = "frontend-design"
+name = "Frontend Design"
+category = "frontend"
+tier = "recommended"
+source = "official"
+marketplace = "claude-plugins-official"
+install_command = "claude plugin install frontend-design@claude-plugins-official"
+description = "Distinctive, production-grade interfaces that avoid the generic AI look."
+why_it_matters = "Better first drafts of UI, fewer rounds of \"make it look less default\"."
+stacks = ["js", "ruby", "python", "php"]
+homepage_url = "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/frontend-design"
+
+[[plugin]]
+id = "modern-web-guidance"
+name = "Modern Web Guidance"
+category = "frontend"
+tier = "nice_to_have"
+source = "third_party"
+marketplace = "claude-plugins-official"
+install_command = "claude plugin install modern-web-guidance@claude-plugins-official"
+description = "Google Chrome's guidance that keeps the agent current with web platform best practices."
+why_it_matters = "Fewer outdated patterns from the model's training data."
+stacks = ["js", "ruby", "python", "php"]
+homepage_url = "https://github.com/GoogleChrome/modern-web-guidance"
+
+# ── Docs & Context ───────────────────────────────────────────────────────────────────────
+
+[[plugin]]
+id = "claude-md-management"
+name = "CLAUDE.md Management"
+category = "docs"
+tier = "essential"
+source = "official"
+marketplace = "claude-plugins-official"
+install_command = "claude plugin install claude-md-management@claude-plugins-official"
+description = "Audits CLAUDE.md quality, captures session learnings and keeps project memory current."
+why_it_matters = "Good project instructions are the cheapest productivity win for an agent."
+stacks = ["any"]
+homepage_url = "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/claude-md-management"
+
+[[plugin]]
+id = "context7"
+name = "Context7"
+category = "docs"
+tier = "recommended"
+source = "third_party"
+marketplace = "claude-plugins-official"
+install_command = "claude plugin install context7@claude-plugins-official"
+description = "Upstash's hosted MCP server with up-to-date, version-specific library documentation."
+why_it_matters = "Stops the agent from using APIs that changed after its training data. Queries go to mcp.context7.com."
+stacks = ["any"]
+homepage_url = "https://github.com/anthropics/claude-plugins-official/tree/main/external_plugins/context7"
+
+# ── Build your own ───────────────────────────────────────────────────────────────────────
+
+[[plugin]]
+id = "skill-creator"
+name = "Skill Creator"
+category = "build"
+tier = "recommended"
+source = "official"
+marketplace = "claude-plugins-official"
+install_command = "claude plugin install skill-creator@claude-plugins-official"
+description = "Create, improve and measure skills."
+why_it_matters = "Package what you keep explaining to the agent as a reusable skill."
+stacks = ["any"]
+homepage_url = "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/skill-creator"
+
+[[plugin]]
+id = "plugin-dev"
+name = "Plugin Dev"
+category = "build"
+tier = "nice_to_have"
+source = "official"
+marketplace = "claude-plugins-official"
+install_command = "claude plugin install plugin-dev@claude-plugins-official"
+description = "Skills for hooks, MCP integration, commands and agents, plus /create-plugin and a validator agent."
+why_it_matters = "Ship your team's workflow as a plugin."
+stacks = ["any"]
+homepage_url = "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/plugin-dev"
+
+[[plugin]]
+id = "claude-code-setup"
+name = "Claude Code Setup"
+category = "build"
+tier = "nice_to_have"
+source = "official"
+marketplace = "claude-plugins-official"
+install_command = "claude plugin install claude-code-setup@claude-plugins-official"
+description = "Analyses the codebase and recommends hooks, skills, MCP servers and subagents for it."
+why_it_matters = "A tailored starting point for automating this project."
+stacks = ["any"]
+homepage_url = "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/claude-code-setup"
+
+[[plugin]]
+id = "mcp-server-dev"
+name = "MCP Server Dev"
+category = "build"
+tier = "nice_to_have"
+source = "official"
+marketplace = "claude-plugins-official"
+install_command = "claude plugin install mcp-server-dev@claude-plugins-official"
+description = "Skills for designing and building MCP servers that work well with Claude."
+why_it_matters = "Give the agent access to your internal tools the right way."
+stacks = ["any"]
+homepage_url = "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/mcp-server-dev"

@@ -87,6 +87,17 @@ Docs index: https://code.claude.com/docs/llms.txt
 - `permissions.disableBypassPermissionsMode: "disable"`, `skipDangerousModePermissionPrompt`,
   `enableAllProjectMcpServers` exist with these names.
 
+## Plugins CLI (`claude plugin --help`, 2.1.323, 2026-12-01)
+
+- `claude plugin list --json`: array of `{id: "name@marketplace", version, scope: user|project|local, enabled,
+  installPath, installedAt, lastUpdated, projectPath?, mcpServers?}`; `--available` (with `--json`) wraps it as
+  `{installed, available}` with every marketplace entry (`pluginId, name, description, marketplaceName, source,
+  installCount`; no version).
+- `claude plugin install <name>@<marketplace>` (user scope by default), `uninstall [-s user|project|local] <id>`,
+  `update <id>` (restart required).
+- Marketplaces are cloned to `~/.claude/plugins/marketplaces/<name>/`; `.claude-plugin/marketplace.json` lists
+  plugins with `name, description, author, category, source, homepage` and, for some, `version`.
+
 ## How the IDE uses this
 
 | Feature | Mechanism |
@@ -94,3 +105,4 @@ Docs index: https://code.claude.com/docs/llms.txt
 | IDE context | `--mcp-config` with the IDE's MCP server (optional) |
 | Cleanup of the removed Install mode | once, from `install-manifest.json`: the managed block in `~/.claude/CLAUDE.md` and the marked `~/.claude/skills/ide-*` copies |
 | Security check | reads user + project settings, CLAUDE.md, `.mcp.json` (`claude_integration::audit`); fixes merge `templates/security-settings.json` into `~/.claude/settings.json` and append `templates/security-rules.md` to `~/.claude/CLAUDE.md`, only on click |
+| Recommended Plugins | `claude plugin list --json` for status; install / update / uninstall run `claude plugin …` in a visible terminal tab, only on click |

@@ -60,6 +60,7 @@ mod mcp_code_tools;
 mod mcp_tools;
 mod navigation;
 mod pinned_tabs;
+mod plugin_runs;
 mod preview_view;
 mod push_dialog;
 mod remote;

@@ -21,6 +21,7 @@ mod menus;
 mod open_files;
 mod palette;
 mod pinned_terminals;
+mod plugins;
 mod preview;
 mod project_tree;
 mod projects;
@@ -280,6 +281,7 @@ fn main() {
         apply_theme(None, cx);
         extension_registry::load(cx);
         claude::init(cx);
+        plugins::init(cx);
         actions::bind_keys(cx);
         mcp_bridge::start(cx);
         if let Some(listener) = instance {

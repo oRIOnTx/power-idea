@@ -101,6 +101,7 @@ pub fn render(workspace: WeakEntity<Workspace>, cx: &App) -> Settings {
         mcp_page(),
         insights_page(),
         crate::claude::page(workspace.clone()),
+        crate::plugins::page(workspace.clone()),
         keymap_page(workspace.clone()),
         project_page(workspace),
     ])
