@@ -310,10 +310,24 @@ impl Workspace {
         let ix = if let Some(ix) = self.tabs.iter().position(|t| matches!(t, CenterTab::Settings)) {
             ix
         } else {
+            self.settings_target.section = crate::settings::SettingsSection::Last;
             self.tabs.push(CenterTab::Settings);
             self.tabs.len() - 1
         };
         self.activate_tab(ix, window, cx);
+    }
+
+    /// Opens the Settings tab on `section`, even if the tab is already showing another page.
+    pub(super) fn open_settings_at(
+        &mut self,
+        section: crate::settings::SettingsSection,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_settings(window, cx);
+        self.settings_target.section = section;
+        self.settings_target.generation += 1;
+        cx.notify();
     }
 
     pub(super) fn render_tabs(&self, cx: &mut Context<Self>) -> impl IntoElement {

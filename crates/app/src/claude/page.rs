@@ -29,17 +29,23 @@ fn switch_item(
     )
 }
 
-pub fn page(workspace: WeakEntity<Workspace>) -> SettingPage {
-    SettingPage::new("Claude Code")
-        .icon(IconName::Bot)
-        .description(
-            "How the IDE starts claude. Rules, skills, model and \
+/// `security_first` puts Security check on top, where the audit notification's Details lands.
+pub fn page(workspace: WeakEntity<Workspace>, security_first: bool) -> SettingPage {
+    let security = super::security::group(workspace.clone());
+    let page = SettingPage::new("Claude Code").icon(IconName::Bot).description(
+        "How the IDE starts claude. Rules, skills, model and \
              permissions live in Claude Code's own files (CLAUDE.md, ~/.claude). These switches are saved \
              in ~/Library/Application Support/power-idea/claude/settings.toml.",
-        )
-        .group(general_group())
-        .group(folder::group(workspace.clone()))
-        .group(super::security::group(workspace))
+    );
+    if security_first {
+        page.group(security)
+            .group(general_group())
+            .group(folder::group(workspace))
+    } else {
+        page.group(general_group())
+            .group(folder::group(workspace))
+            .group(security)
+    }
 }
 
 fn general_group() -> SettingGroup {

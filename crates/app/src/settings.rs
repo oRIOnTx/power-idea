@@ -7,7 +7,7 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::setting::{
-    NumberFieldOptions, SettingField, SettingGroup, SettingItem, SettingPage, Settings,
+    NumberFieldOptions, SelectIndex, SettingField, SettingGroup, SettingItem, SettingPage, Settings,
 };
 use gpui_kit::component::{ActiveTheme as _, IconName, Sizable as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -91,8 +91,27 @@ fn number(min: f64, max: f64) -> NumberFieldOptions {
     NumberFieldOptions { min, max, step: 1.0 }
 }
 
-pub fn render(workspace: WeakEntity<Workspace>, cx: &App) -> Settings {
-    Settings::new("ide-settings").sidebar_width(px(220.)).pages([
+/// What the Settings tab shows when it is (re)opened.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub enum SettingsSection {
+    /// The page the user last chose.
+    #[default]
+    Last,
+    /// Claude Code with Security check on top (the audit notification's Details).
+    ClaudeSecurity,
+}
+
+/// A request to show a section; each new `generation` starts the tab's state afresh, because
+/// the settings view reads the selected page only when its state is created.
+#[derive(Clone, Copy, Default)]
+pub struct SettingsTarget {
+    pub generation: usize,
+    pub section: SettingsSection,
+}
+
+pub fn render(workspace: WeakEntity<Workspace>, target: SettingsTarget, cx: &App) -> Settings {
+    let security_first = target.section == SettingsSection::ClaudeSecurity;
+    let mut pages = vec![
         appearance_page(),
         system_page(),
         editor_page(cx),
@@ -100,11 +119,25 @@ pub fn render(workspace: WeakEntity<Workspace>, cx: &App) -> Settings {
         languages_page(cx),
         mcp_page(),
         insights_page(),
-        crate::claude::page(workspace.clone()),
+    ];
+    let claude_ix = pages.len();
+    pages.extend([
+        crate::claude::page(workspace.clone(), security_first),
         crate::plugins::page(workspace.clone()),
         keymap_page(workspace.clone()),
         project_page(workspace),
-    ])
+    ]);
+    let selected = match target.section {
+        SettingsSection::Last => SelectIndex::default(),
+        SettingsSection::ClaudeSecurity => SelectIndex {
+            page_ix: claude_ix,
+            group_ix: Some(0),
+        },
+    };
+    Settings::new(("ide-settings", target.generation))
+        .sidebar_width(px(220.))
+        .default_selected_index(selected)
+        .pages(pages)
 }
 
 fn appearance_page() -> SettingPage {

@@ -249,6 +249,8 @@ pub struct Workspace {
     pending_notices: Vec<Notice>,
     /// Last result of the Claude Code security check (`claude_audit`).
     claude_findings: Vec<claude_integration::audit::Finding>,
+    /// Which section the Settings tab opens on (`open_settings_at`).
+    settings_target: crate::settings::SettingsTarget,
     /// Console to open once its data source finishes connecting.
     pending_console: Option<database_panel::PendingConsole>,
     /// Watches the project folder for changes made outside the IDE.
@@ -338,6 +340,7 @@ impl Workspace {
             pending_console: None,
             pending_notices: Vec::new(),
             claude_findings: Vec::new(),
+            settings_target: crate::settings::SettingsTarget::default(),
             nav: navigation::NavHistory::default(),
             nav_paused: false,
             saved_session: None,
@@ -534,7 +537,11 @@ impl Render for Workspace {
             Some(CenterTab::Settings) => Some(
                 div()
                     .size_full()
-                    .child(crate::settings::render(cx.entity().downgrade(), cx))
+                    .child(crate::settings::render(
+                        cx.entity().downgrade(),
+                        self.settings_target,
+                        cx,
+                    ))
                     .into_any_element(),
             ),
             None => None,

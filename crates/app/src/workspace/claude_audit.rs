@@ -107,7 +107,11 @@ fn notice_body(findings: &[Finding], workspace: &WeakEntity<Workspace>, cx: &App
     let details = workspace.clone();
     buttons = buttons.child(Button::new("audit-details").small().label("Details").on_click(
         move |_, window, cx| {
-            details.update(cx, |ws, cx| ws.open_settings(window, cx)).ok();
+            details
+                .update(cx, |ws, cx| {
+                    ws.open_settings_at(crate::settings::SettingsSection::ClaudeSecurity, window, cx);
+                })
+                .ok();
         },
     ));
     v_flex()

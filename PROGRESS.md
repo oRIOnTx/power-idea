@@ -321,7 +321,8 @@ is in the working tree only.
       `bypassPermissions`, broad `allow` rules (`Bash(*)`, sudo, interpreters, curl, rm, git push…), no deny rules
       for `.env` / `~/.ssh`, `enableAllProjectMcpServers`, literal secrets in settings `env`, CLAUDE.md and `.mcp.json`
       (kind only, never the value), curl|sh hooks, plain-HTTP MCP servers, global rules without a prompt-injection
-      guard. Warnings raise one sticky notification (Harden settings / Add security rules / Details); Settings →
+      guard. Warnings raise one sticky notification (Harden settings / Add security rules / Details — Details opens
+      Settings → Claude Code with Security check on top, even if Settings is already open on another page); Settings →
       Claude Code → Security check lists every finding with Open / fix buttons and Check again. Fixes write only
       `~/.claude`: hardened settings merged into `settings.json` (lists gain entries, key order kept, backup
       `settings.json.power-idea.bak`, invalid JSON left alone) and the security rules appended to `CLAUDE.md` once
