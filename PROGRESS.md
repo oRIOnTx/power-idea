@@ -476,6 +476,15 @@ is in the working tree only.
       a later launch (`power-idea <paths>`, `open -n`, a second click) hands its folders / files to it, brings
       it to the front and exits. Stale sockets are taken over; debug builds use `instance-dev.sock`
 
+- [x] Revert hunk in the local-changes diff (like JetBrains): a » arrow in the marker lane beside each change
+      block (git hunks are split into contiguous runs of changed lines; `vcs::change_blocks` / `revert_block`,
+      tested on real `git diff` output incl. CRLF and missing final newlines). Hover highlights the block on both
+      sides; a click (or ⌥⌘Z on the selected line) writes only that block back to HEAD, re-diffs and refreshes
+      git status; ⌘Z in the diff undoes the last revert while the text is still the reverted one. An editor
+      with unsaved edits gets the revert as an undoable edit instead of the disk, and the diff then compares
+      HEAD with the unsaved text (`Repo::diff_file_with_text`). Modified / renamed files only (new and deleted
+      files use Rollback); no "Unstage hunk" (there is no staged diff view)
+
 ## Backlog
 - GitHub Actions: `ci_rerun_failed` MCP tool behind a setting (off by default), if ever wanted
 
@@ -517,6 +526,9 @@ Other candidates: Database gaps below.
 - Debug: breakpoints are toggled with ⌘F8 (no gutter click in the gpui-kit editor), their lines do not follow
   edits, no conditional breakpoints or watches; Node.js (js-debug) not supported yet; debugpy/dlv not installed here,
   only their launch plans are unit-tested
+- Revert hunk: not clicked through by hand; the arrow sits in the diff's marker lane (left of the after pane's
+  code for added/changed lines, of the before pane's for pure deletions), not in a separate middle gutter
+  (gpui-kit's Diff has none)
 - Replace in Files searches files as saved on disk (unsaved edits in open editors are replaced but not previewed); no regex
 - `db` test `sqlite_queries_schema_and_limits` failed once; temp DB names now use a counter instead of the clock
 - Navigation: Rename does not save changed open editors; ruby-lsp formats only with RuboCop installed;

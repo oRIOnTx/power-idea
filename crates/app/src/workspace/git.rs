@@ -20,7 +20,7 @@ const REFRESH_INTERVAL: Duration = Duration::from_secs(3);
 /// slow `git status` (huge untracked folders) does not keep a core busy.
 const REFRESH_BACKOFF: u32 = 10;
 const MAX_REFRESH_INTERVAL: Duration = Duration::from_secs(30);
-const LOCAL_CHANGES_DIFF: &str = "diff:local";
+pub(super) const LOCAL_CHANGES_DIFF: &str = "diff:local";
 
 pub struct GitState {
     pub(super) repo: Repo,
@@ -409,11 +409,7 @@ impl Workspace {
         if change.kind == ChangeKind::Conflicted {
             return self.open_conflicts(Some(change.path), window, cx);
         }
-        // All local-change diffs share one tab, like the JetBrains diff viewer.
-        let key = LOCAL_CHANGES_DIFF.to_string();
-        let title = format!("Δ {}", change.path.rsplit('/').next().unwrap_or(&change.path));
-        let path = Some(change.path.clone());
-        self.open_patch(key, title, path, move |repo| repo.diff_file(&change), window, cx);
+        self.load_local_diff(change, false, window, cx);
     }
 
     pub(super) fn open_patch(
@@ -464,6 +460,7 @@ impl Workspace {
             if let Some(CenterTab::Diff(tab)) = self.tabs.get_mut(ix) {
                 tab.title = title;
                 tab.change_path = change_path;
+                tab.revert = None;
                 tab.state.update(cx, |state, cx| state.set_files(files, cx));
             }
             ix
@@ -474,6 +471,8 @@ impl Workspace {
                 title,
                 change_path,
                 state,
+                revert: None,
+                undo: Vec::new(),
             }));
             self.tabs.len() - 1
         };

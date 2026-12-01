@@ -71,6 +71,32 @@ pub struct DiffTab {
     /// Repo path of the local change shown, for "Open file" and prev/next.
     pub change_path: Option<String>,
     pub state: Entity<DiffState>,
+    /// Revertable change blocks of the shown local change, if it has any.
+    pub revert: Option<HunkRevert>,
+    /// Hunk reverts made from this tab, newest last (⌘Z).
+    pub undo: Vec<RevertUndo>,
+}
+
+/// The change blocks behind the revert arrows of the local-changes diff.
+pub struct HunkRevert {
+    pub change: vcs::FileChange,
+    /// The file in the working tree.
+    pub abs_path: PathBuf,
+    /// `DiffFile::path` of the shown file, which marker positions refer to.
+    pub diff_path: SharedString,
+    pub blocks: Vec<vcs::ChangeBlock>,
+    /// The block whose arrow is under the pointer.
+    pub hovered: Option<usize>,
+}
+
+/// One hunk revert, undone by writing `before` back while the text is still `after`.
+pub struct RevertUndo {
+    pub change: vcs::FileChange,
+    pub abs_path: PathBuf,
+    /// Applied to an editor with unsaved edits instead of the file on disk.
+    pub in_buffer: bool,
+    pub before: String,
+    pub after: String,
 }
 
 /// Raster image viewer.

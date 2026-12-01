@@ -50,6 +50,7 @@ mod git;
 mod git_busy;
 mod git_log;
 mod git_panel;
+mod hunk_revert;
 mod ignore_hints;
 mod indexing;
 mod insights_advice;
@@ -523,10 +524,12 @@ impl Render for Workspace {
                     .child(self.render_diff_toolbar(tab, cx))
                     .child(
                         div().flex_1().overflow_hidden().child(
-                            Diff::new(&tab.state)
-                                .line_number(true)
-                                .syntax_highlight(true)
-                                .size_full(),
+                            self.with_hunk_arrows(
+                                tab,
+                                Diff::new(&tab.state).line_number(true).syntax_highlight(true),
+                                cx,
+                            )
+                            .size_full(),
                         ),
                     )
                     .into_any_element(),

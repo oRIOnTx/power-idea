@@ -7,6 +7,7 @@ mod branching;
 mod conflicts;
 mod graph;
 mod history;
+mod hunks;
 mod ignore_hints;
 mod lookup;
 mod outgoing;
@@ -28,6 +29,7 @@ pub use graph::{Anchor, GraphRow, Segment, layout as graph_layout};
 pub use history::{
     CommitDetails, CommitFile, HistoryQuery, LogEntry, Operation, RefKind, RefLabel, ResetMode,
 };
+pub use hunks::{ChangeBlock, change_blocks, revert_block};
 pub use ignore_hints::{IgnoreHint, append_ignore_rule, ignore_hints};
 pub use lookup::StatusLookup;
 pub use outgoing::{Outgoing, PushTarget};
