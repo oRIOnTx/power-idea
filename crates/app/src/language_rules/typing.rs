@@ -107,6 +107,46 @@ fn smart_enter_edit(
     Some((caret..line_end, body + &closing, caret_after))
 }
 
+/// Languages where a leading `.` is prose or data rather than a method call.
+fn chains_methods(language: &str) -> bool {
+    !matches!(
+        language,
+        "" | "text" | "plaintext" | "markdown" | "yaml" | "toml" | "json" | "html" | "css" | "csv"
+    )
+}
+
+/// `.name` or `&.name` (Ruby's safe navigation): a call continuing a method chain.
+/// Ranges (`..`) and numbers (`.5`) are not.
+fn starts_call(code: &str) -> bool {
+    let rest = code.strip_prefix("&.").or_else(|| code.strip_prefix('.'));
+    rest.and_then(|rest| rest.chars().next())
+        .is_some_and(|c| c.is_alphabetic() || c == '_')
+}
+
+/// Enter before `.call` in `receiver.call`: the call moves to a continuation line one level
+/// in, as JetBrains does. On a line that already continues a chain it keeps that indentation.
+fn chain_enter_edit(text: &str, caret: usize, unit: &str) -> Option<(Range<usize>, String, usize)> {
+    let line_start = text[..caret].rfind('\n').map_or(0, |ix| ix + 1);
+    let line_end = text[caret..].find('\n').map_or(text.len(), |ix| caret + ix);
+    let before = &text[line_start..caret];
+    let after = &text[caret..line_end];
+    let code_before = before.trim();
+    if code_before.is_empty() || !starts_call(after.trim_start()) {
+        return None;
+    }
+    let indent = indent_of(before);
+    let continued = if starts_call(code_before) {
+        indent.to_string()
+    } else {
+        format!("{indent}{unit}")
+    };
+    let start = line_start + before.trim_end().len();
+    let end = caret + after.len() - after.trim_start().len();
+    let insert = format!("\n{continued}");
+    let caret_after = start + insert.len();
+    Some((start..end, insert, caret_after))
+}
+
 /// Python: Enter on a blank, indented line leaves the block. The blank line loses its
 /// whitespace and the new line starts one level out, so two Enters after a body end it.
 fn python_blank_enter_edit(text: &str, caret: usize, unit: &str) -> Option<(Range<usize>, String, usize)> {
@@ -150,7 +190,7 @@ fn backspace_counts(
     Some((0, column - target))
 }
 
-/// Handles Enter in a block language; `false` leaves it to the editor.
+/// Handles Enter before a chained call or in a block language; `false` leaves it to the editor.
 pub fn smart_enter(
     state: &mut EditorState,
     editor_language: &str,
@@ -158,9 +198,6 @@ pub fn smart_enter(
     window: &mut Window,
     cx: &mut Context<EditorState>,
 ) -> bool {
-    let Some(language) = block_language(editor_language) else {
-        return false;
-    };
     let selection = state.selected_range();
     if !selection.is_empty() || state.completion_menu_state().open || state.code_action_menu_state().open {
         return false;
@@ -171,10 +208,14 @@ pub fn smart_enter(
         " ".repeat(indent.size)
     };
     let text = state.text().to_string();
-    let edit = if language == "python" {
-        python_blank_enter_edit(&text, selection.start, &unit)
-    } else {
-        smart_enter_edit(language, &text, selection.start, &unit)
+    let chain = chains_methods(editor_language)
+        .then(|| chain_enter_edit(&text, selection.start, &unit))
+        .flatten();
+    let edit = match (chain, block_language(editor_language)) {
+        (Some(edit), _) => Some(edit),
+        (None, Some("python")) => python_blank_enter_edit(&text, selection.start, &unit),
+        (None, Some(language)) => smart_enter_edit(language, &text, selection.start, &unit),
+        (None, None) => None,
     };
     let Some((range, insert, caret)) = edit else {
         return false;
@@ -274,7 +315,8 @@ pub fn reindent_after_typing(
 #[cfg(test)]
 mod tests {
     use super::{
-        backspace_counts, opener_indent, python_blank_enter_edit, python_opener_indent, smart_enter_edit,
+        backspace_counts, chain_enter_edit, opener_indent, python_blank_enter_edit, python_opener_indent,
+        smart_enter_edit,
     };
     use crate::indentation::IndentStyle;
 
@@ -298,6 +340,37 @@ mod tests {
             None,
             "caret mid-line"
         );
+    }
+
+    #[test]
+    fn enter_before_a_call_continues_the_chain_one_level_in() {
+        let text = "  my_obj.sample()\n";
+        let caret = text.find(".sample").unwrap();
+        let (range, insert, after) = chain_enter_edit(text, caret, "  ").unwrap();
+        assert_eq!(range, caret..caret);
+        assert_eq!(insert, "\n    ");
+        assert_eq!(after, caret + insert.len());
+
+        let spaced = "x = list .map(&:id)";
+        let (range, insert, _) = chain_enter_edit(spaced, 8, "  ").unwrap();
+        assert_eq!(range, 8..9, "spaces around the break go");
+        assert_eq!(insert, "\n  ");
+
+        let chained = "foo\n    .bar().baz";
+        let caret = chained.find(".baz").unwrap();
+        let (_, insert, _) = chain_enter_edit(chained, caret, "    ").unwrap();
+        assert_eq!(insert, "\n    ", "a continued line keeps its indentation");
+
+        let safe = "user&.name";
+        assert_eq!(chain_enter_edit(safe, 4, "  ").unwrap().1, "\n  ");
+    }
+
+    #[test]
+    fn enter_elsewhere_is_not_a_chain() {
+        assert_eq!(chain_enter_edit("  .sample()", 2, "  "), None, "nothing before");
+        assert_eq!(chain_enter_edit("x = 1..5", 5, "  "), None, "range");
+        assert_eq!(chain_enter_edit("x = 1.5", 5, "  "), None, "number");
+        assert_eq!(chain_enter_edit("foo(a, b)", 4, "  "), None, "no dot");
     }
 
     #[test]

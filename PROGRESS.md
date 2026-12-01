@@ -228,6 +228,8 @@ is in the working tree only.
       `rescue`, `fi`, `done`, … line up with their open block, and get their indent back when the word grows
       (`end` → `endpoint`); Backspace in indentation goes back a level, on a blank line removes the line
       (done with the editor's own Delete/Backspace, so multiple carets keep working)
+- [x] Editor: Enter before a chained call (`obj|.sample()`, `user|&.name`) puts it on a continuation line one
+      level in, in every code language; a line that already starts with `.call` keeps its indentation
 - [x] Indentation per file: `.editorconfig` (`indent_style`, `indent_size`, `tab_width`, globs, `root`),
       then the project's tab size, then the language's convention (Ruby/JS/YAML 2, Go/Make tabs, …), then
       the global tab size; also used for Reformat Code — `indentation.rs`
