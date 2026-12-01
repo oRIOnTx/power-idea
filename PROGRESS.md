@@ -496,6 +496,11 @@ is in the working tree only.
       custom element that reads the editor's line layout each frame (scrolling, folds, soft wrap). Annotated
       files stay annotated when reopened in the same session. Logic in `vcs::blame` (porcelain parsing, groups,
       line shifting, rename following, dates) and `annotate.rs`, unit-tested
+- [x] Blame column redesign: an age bar on each run (warm and strong for new commits, faint for old), a
+      colored initials badge per author (stable color from the theme's chart palette), author left and date
+      right, hover highlight, a hover card (badge, author, email, hash, date, message title and body). A double
+      click on the line-number gutter turns annotations on or off; a double click on an annotation or its
+      menu's "Close Annotations" closes them (also on "Not committed yet" lines)
 
 ## Backlog
 - GitHub Actions: `ci_rerun_failed` MCP tool behind a setting (off by default), if ever wanted

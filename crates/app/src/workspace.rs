@@ -22,6 +22,7 @@ use crate::terminal::TerminalView;
 
 mod action_handlers;
 mod annotate;
+mod annotate_view;
 mod branches;
 mod breadcrumbs;
 mod busy_terminals;

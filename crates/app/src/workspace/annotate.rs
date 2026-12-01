@@ -6,28 +6,22 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui_kit::component::input::{
-    Editor, EditorState, InputEditsEvent, Position, RangeDecoration, RangeDecorationStyle, RopeExt as _,
+    EditorState, InputEditsEvent, Position, RangeDecoration, RangeDecorationStyle, RopeExt as _,
 };
-use gpui_kit::component::menu::ContextMenuExt as _;
-use gpui_kit::component::native_menu::NativeMenu;
 use gpui_kit::component::notification::Notification;
-use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{ActiveTheme as _, WindowExt as _, h_flex, input};
-use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::component::{ActiveTheme as _, WindowExt as _};
 use gpui_kit::*;
-use vcs::{Blame, BlameGroup, ChangeKind};
+use vcs::{Blame, ChangeKind};
 
 use super::Workspace;
-use crate::actions::{BlameAction, BlameOp, ToggleGitBlame};
-use crate::annotate::{BlameColumn, BlameView, CellRenderer, truncate_author};
+use crate::actions::{BlameAction, BlameOp};
+use crate::annotate::BlameView;
 use crate::editor::{CenterTab, RevisionTab};
 
 /// Coalesces the reloads of one save or git operation (it also shows up as file events).
 const RELOAD_DEBOUNCE: Duration = Duration::from_millis(300);
 /// Wait after the last edit before blaming the unsaved text again.
 const EDIT_DEBOUNCE: Duration = Duration::from_millis(1200);
-/// Approximate width of one character of the column's small monospace text.
-const CHAR_WIDTH: f32 = 6.6;
 
 type Loaded = Result<(Blame, HashMap<String, String>)>;
 
@@ -241,7 +235,12 @@ impl Workspace {
     }
 
     /// A click on an annotation highlights the lines of its commit; a second click clears it.
-    fn select_blame_commit(&mut self, id: EntityId, commit: Option<usize>, cx: &mut Context<Self>) {
+    pub(super) fn select_blame_commit(
+        &mut self,
+        id: EntityId,
+        commit: Option<usize>,
+        cx: &mut Context<Self>,
+    ) {
         let Some((view, state, _)) = self.blame_target(id, cx) else {
             return;
         };
@@ -341,155 +340,6 @@ impl Workspace {
         })
         .detach();
     }
-
-    /// The editor of a file or revision tab, with the annotation column on its left when the
-    /// file is annotated.
-    pub(super) fn render_annotated_editor(
-        &self,
-        state: &Entity<EditorState>,
-        blame: Option<&BlameView>,
-        editor: Editor,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let annotated = blame.is_some();
-        let editor = editor.context_menu(editor_menu(state.clone(), annotated));
-        let Some(view) = blame else {
-            return editor.into_any_element();
-        };
-        let theme = cx.theme();
-        let (border, background, font, muted) = (
-            theme.border,
-            theme.background,
-            theme.mono_font_family.clone(),
-            theme.muted_foreground,
-        );
-        let width = px(view.width_chars() as f32 * CHAR_WIDTH + 12.);
-        let column = div()
-            .w(width)
-            .h_full()
-            .flex_shrink_0()
-            .border_r_1()
-            .border_color(border)
-            .bg(background)
-            .font_family(font)
-            .text_xs()
-            .map(|el| match &view.blame {
-                Some(blame) => {
-                    let groups = Rc::new(blame.groups());
-                    let render = self.blame_cell_renderer(view, state.entity_id(), cx);
-                    el.child(BlameColumn::new(state.clone(), groups, render))
-                }
-                None => el.p_1().text_color(muted).child("Annotating…"),
-            });
-        // The editor comes first in the tree (laid out before the column reads its lines);
-        // `flex_row_reverse` still shows the column on the left.
-        h_flex()
-            .size_full()
-            .flex_row_reverse()
-            .child(div().flex_1().min_w_0().h_full().child(editor))
-            .child(column)
-            .into_any_element()
-    }
-
-    fn blame_cell_renderer(&self, view: &BlameView, id: EntityId, cx: &mut Context<Self>) -> CellRenderer {
-        let Some(blame) = view.blame.clone() else {
-            return Rc::new(|_, _, _, _| div().into_any_element());
-        };
-        let messages = view.messages.clone();
-        let selected = view.selected;
-        let width_chars = view.width_chars();
-        let theme = cx.theme();
-        let (warm, muted, fg, new_color, accent, separator) = (
-            theme.warning,
-            theme.muted_foreground,
-            theme.foreground,
-            theme.success,
-            theme.primary,
-            theme.border.opacity(0.6),
-        );
-        let weak = cx.entity().downgrade();
-        let focus = self.focus_handle.clone();
-        Rc::new(move |group: BlameGroup, line_height, _, _| {
-            let commit = group.commit.and_then(|ix| blame.commits.get(ix));
-            let uncommitted = commit.is_none_or(vcs::BlameCommit::is_uncommitted);
-            let is_selected = selected.is_some() && group.commit == selected && !uncommitted;
-            let background = if is_selected {
-                accent.opacity(0.25)
-            } else if uncommitted {
-                new_color.opacity(0.12)
-            } else {
-                // Newer commits are warmer; old ones fade into the background.
-                warm.opacity(0.03 + 0.22 * group.commit.map_or(0.0, |ix| blame.recency(ix)))
-            };
-            let label = match commit {
-                _ if uncommitted => div().italic().text_color(new_color).child("Not committed yet"),
-                Some(c) => {
-                    let date = vcs::format_date(c.author_time, &c.author_tz);
-                    let author = truncate_author(&c.author, width_chars);
-                    div()
-                        .text_color(if is_selected { fg } else { muted })
-                        .child(format!("{date} {author}"))
-                }
-                None => div(),
-            };
-            let tooltip = commit.filter(|_| !uncommitted).map(|c| {
-                let message = messages
-                    .get(&c.hash)
-                    .cloned()
-                    .unwrap_or_else(|| c.summary.clone());
-                format!(
-                    "{}\n{} <{}>\n{}\n\n{}",
-                    c.hash,
-                    c.author,
-                    c.author_mail,
-                    vcs::format_date_time(c.author_time, &c.author_tz),
-                    message
-                )
-            });
-            let has_previous = commit.is_some_and(|c| c.previous.is_some());
-            let (weak, focus, line) = (weak.clone(), focus.clone(), group.start);
-            let cell = div()
-                .id(SharedString::from(format!("blame-{}", group.start)))
-                .size_full()
-                .px_1p5()
-                .bg(background)
-                .when(group.start > 0, |el| el.border_t_1().border_color(separator))
-                .child(
-                    div()
-                        .h(line_height)
-                        .flex()
-                        .items_center()
-                        .overflow_hidden()
-                        .whitespace_nowrap()
-                        .child(label),
-                )
-                .when_some(tooltip, |el, text| {
-                    el.tooltip(move |window, cx| Tooltip::new(text.clone()).build(window, cx))
-                })
-                .on_click({
-                    let commit = group.commit.filter(|_| !uncommitted);
-                    move |_, _, cx| {
-                        weak.update(cx, |ws, cx| ws.select_blame_commit(id, commit, cx))
-                            .ok();
-                    }
-                });
-            if uncommitted {
-                return cell.into_any_element();
-            }
-            cell.context_menu(move |menu, _, _| {
-                let action = |op| Box::new(BlameAction { op, line }) as Box<dyn Action>;
-                menu.action_context(focus.clone())
-                    .menu("Copy Revision Hash", action(BlameOp::CopyRevision))
-                    .menu("Show Commit Diff", action(BlameOp::ShowDiff))
-                    .menu_with_disabled(
-                        "Annotate Previous Revision",
-                        action(BlameOp::AnnotatePrevious),
-                        !has_previous,
-                    )
-            })
-            .into_any_element()
-        })
-    }
 }
 
 /// Highlights the lines of the selected commit in the editor, or clears the highlight.
@@ -526,39 +376,5 @@ fn refresh_highlight(view: &mut BlameView, state: &Entity<EditorState>, cx: &mut
             }));
         }
         None => {}
-    }
-}
-
-/// The editor's right-click menu: the usual editing items plus Annotate. A click in the
-/// line-number gutter shows only the gutter's item, as in JetBrains IDEs.
-fn editor_menu(
-    state: Entity<EditorState>,
-    annotated: bool,
-) -> impl Fn(NativeMenu, &mut Window, &mut App) -> NativeMenu {
-    move |menu, window, cx| {
-        let annotate = if annotated {
-            "Close Annotations"
-        } else {
-            "Annotate with Git Blame"
-        };
-        let editor = state.read(cx);
-        let in_gutter = match (editor.text_bounds(), editor.text_origin_offset()) {
-            (Some(bounds), Some(gutter)) => window.mouse_position().x < bounds.left() + gutter,
-            _ => false,
-        };
-        if in_gutter {
-            return menu.menu(annotate, Box::new(ToggleGitBlame));
-        }
-        let has_selection = !editor.selected_range().is_empty();
-        menu.menu("Go to Definition", Box::new(input::GoToDefinition))
-            .menu("Show Code Actions", Box::new(input::ToggleCodeActions))
-            .separator()
-            .menu_with_disabled("Cut", !has_selection, Box::new(input::Cut))
-            .menu_with_disabled("Copy", !has_selection, Box::new(input::Copy))
-            .menu("Paste", Box::new(input::Paste))
-            .separator()
-            .menu("Select All", Box::new(input::SelectAll))
-            .separator()
-            .menu(annotate, Box::new(ToggleGitBlame))
     }
 }
