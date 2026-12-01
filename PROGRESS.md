@@ -329,7 +329,8 @@ is in the working tree only.
       (marker comment). Templates are built in (`crates/claude_integration/templates/`) and overridable by
       `<config>/claude/security-rules.md` / `security-settings.json` (Edit … template buttons create them). After a fix the
       notification lists every change (`sandbox.enabled: false → true`, `permissions.deny + …`), the backup, and the
-      findings of that fix a re-check still reports (set in project files or needing a manual edit)
+      warnings a re-check still reports (set in project files or needing a manual edit) — one notification that
+      replaces the check's own, so "up to date" and a warning never show side by side
 - [x] **Versioning from git** (spec `docs/backlog/versioning-and-changelogs.md`): `scripts/version.sh` (annotated
       `v*` tag → version, commit count → build, `X.Y.Z (N)` on a tag / `X.Y.Z-dev.N+sha[.dirty]` after it,
       `APP_VERSION`/`APP_BUILD` without git) feeds `build.rs`, the bundle's Info.plist and the Welcome / About

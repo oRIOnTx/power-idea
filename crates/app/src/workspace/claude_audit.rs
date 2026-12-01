@@ -54,21 +54,26 @@ impl Workspace {
             let result = cx
                 .background_spawn(async move {
                     let applied = apply(fix, &home, &ide_dir.root)?;
-                    let remaining: Vec<String> = audit::run(&sources)
-                        .into_iter()
-                        .filter(|f| f.fix == Some(fix))
-                        .map(|f| f.title)
-                        .collect();
-                    anyhow::Ok((applied, remaining))
+                    anyhow::Ok((applied, audit::run(&sources)))
                 })
                 .await;
             this.update(cx, |ws, cx| {
-                let notice = match result {
-                    Ok((applied, remaining)) => Notice::Plain(Box::new(fix_notification(applied, remaining))),
-                    Err(err) => Notice::Error(format!("{err:#}")),
-                };
-                ws.pending_notices.push(notice);
-                ws.check_claude_config(true, cx);
+                match result {
+                    // One notification: it replaces the check's own, so the two never disagree.
+                    Ok((applied, findings)) => {
+                        let remaining = audit::notable(&findings).map(|f| f.title.clone()).collect();
+                        let workspace = cx.entity().downgrade();
+                        let notification = fix_notification(applied, remaining, workspace);
+                        ws.pending_notices
+                            .push(Notice::ClaudeAudit(Some(Box::new(notification))));
+                        ws.claude_findings = findings;
+                    }
+                    Err(err) => {
+                        ws.pending_notices.push(Notice::Error(format!("{err:#}")));
+                        ws.check_claude_config(false, cx);
+                    }
+                }
+                cx.notify();
             })
             .ok();
         })
@@ -114,16 +119,7 @@ fn notice_body(findings: &[Finding], workspace: &WeakEntity<Workspace>, cx: &App
             workspace,
         ));
     }
-    let details = workspace.clone();
-    buttons = buttons.child(Button::new("audit-details").small().label("Details").on_click(
-        move |_, window, cx| {
-            details
-                .update(cx, |ws, cx| {
-                    ws.open_settings_at(crate::settings::SettingsSection::ClaudeSecurity, window, cx);
-                })
-                .ok();
-        },
-    ));
+    buttons = buttons.child(details_button(workspace));
     v_flex()
         .gap_2()
         .child(
@@ -150,6 +146,21 @@ fn notice_body(findings: &[Finding], workspace: &WeakEntity<Workspace>, cx: &App
         .into_any_element()
 }
 
+/// Opens Settings → Claude Code → Security check.
+fn details_button(workspace: &WeakEntity<Workspace>) -> Button {
+    let workspace = workspace.clone();
+    Button::new("audit-details")
+        .small()
+        .label("Details")
+        .on_click(move |_, window, cx| {
+            workspace
+                .update(cx, |ws, cx| {
+                    ws.open_settings_at(crate::settings::SettingsSection::ClaudeSecurity, window, cx);
+                })
+                .ok();
+        })
+}
+
 fn fix_button(id: &'static str, label: &'static str, fix: Fix, workspace: &WeakEntity<Workspace>) -> Button {
     let workspace = workspace.clone();
     Button::new(id)
@@ -174,7 +185,12 @@ struct Applied {
 /// Lines listed before "…and N more".
 const CHANGES_SHOWN: usize = 8;
 
-fn fix_notification(applied: Applied, remaining: Vec<String>) -> Notification {
+/// `remaining`: titles of the warnings the check still reports after the fix.
+fn fix_notification(
+    applied: Applied,
+    remaining: Vec<String>,
+    workspace: WeakEntity<Workspace>,
+) -> Notification {
     let changed = !applied.changes.is_empty();
     let (kind, title) = match (changed, remaining.is_empty()) {
         (true, _) => (NotificationType::Success, format!("Updated {}", applied.file)),
@@ -188,19 +204,30 @@ fn fix_notification(applied: Applied, remaining: Vec<String>) -> Notification {
         ),
     };
     let notification = Notification::new().with_type(kind).title(title).autohide(false);
-    notification.content(move |_, _, cx| fix_body(&applied, &remaining, cx))
+    notification.content(move |_, _, cx| fix_body(&applied, &remaining, &workspace, cx))
 }
 
-fn fix_body(applied: &Applied, remaining: &[String], cx: &App) -> AnyElement {
+fn fix_body(
+    applied: &Applied,
+    remaining: &[String],
+    workspace: &WeakEntity<Workspace>,
+    cx: &App,
+) -> AnyElement {
     let muted = cx.theme().muted_foreground;
     let more = applied.changes.len().saturating_sub(CHANGES_SHOWN);
     let still = (!remaining.is_empty()).then(|| {
         v_flex()
             .gap_1()
             .child(div().text_xs().text_color(muted).child(
-                "Still reported (set elsewhere, e.g. the project's .claude/settings.json, or needs a manual edit):",
+                "Still reported: this fix cannot change these (project files or manual edits). \
+                 Details shows each file.",
             ))
-            .children(remaining.iter().map(|title| div().text_sm().child(format!("• {title}"))))
+            .children(
+                remaining
+                    .iter()
+                    .map(|title| div().text_sm().child(format!("• {title}"))),
+            )
+            .child(h_flex().child(details_button(workspace)))
     });
     v_flex()
         .gap_2()
