@@ -77,9 +77,20 @@ Docs index: https://code.claude.com/docs/llms.txt
   (long names truncated + hash). The entry format is internal and may change; kept 30 days by default
   (`cleanupPeriodDays`). `CLAUDE_CONFIG_DIR` moves the whole `~/.claude` root.
 
+## Sandbox and permission keys (settings schema in the `claude` 2.1.323 binary, 2026-12-01)
+
+- `sandbox.enabled` — run Bash commands inside the sandbox (default false).
+- `sandbox.allowUnsandboxedCommands` — allow `dangerouslyDisableSandbox` retries (default true). A `false` in
+  managed, `--settings` or user settings cannot be overridden by a project.
+- `sandbox.failIfUnavailable` — exit at startup when the sandbox cannot start instead of warning and running
+  unsandboxed. `sandbox.excludedCommands` always run outside it.
+- `permissions.disableBypassPermissionsMode: "disable"`, `skipDangerousModePermissionPrompt`,
+  `enableAllProjectMcpServers` exist with these names.
+
 ## How the IDE uses this
 
 | Feature | Mechanism |
 |---|---|
 | IDE context | `--mcp-config` with the IDE's MCP server (optional) |
 | Cleanup of the removed Install mode | once, from `install-manifest.json`: the managed block in `~/.claude/CLAUDE.md` and the marked `~/.claude/skills/ide-*` copies |
+| Security check | reads user + project settings, CLAUDE.md, `.mcp.json` (`claude_integration::audit`); fixes merge `templates/security-settings.json` into `~/.claude/settings.json` and append `templates/security-rules.md` to `~/.claude/CLAUDE.md`, only on click |

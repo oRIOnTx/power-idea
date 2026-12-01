@@ -19,7 +19,7 @@ pub(super) fn group(workspace: WeakEntity<Workspace>) -> SettingGroup {
         .title("Claude folder")
         .description(
             "Claude Code's own files. Model, permissions and hooks go in settings.json; instructions for every \
-             project in CLAUDE.md. The IDE never writes into them.",
+             project in CLAUDE.md. The IDE writes into them only when you click a fix in Security check.",
         )
         .item(SettingItem::render(move |_, _, cx| buttons(&workspace, cx)))
 }
@@ -90,7 +90,7 @@ fn notify_error(message: String, window: &mut Window, cx: &mut App) {
 }
 
 /// `path` with the home folder shown as `~`.
-fn tilde(path: &Path) -> String {
+pub(super) fn tilde(path: &Path) -> String {
     let home = dirs::home_dir().unwrap_or_default();
     match path.strip_prefix(&home) {
         Ok(rest) if !home.as_os_str().is_empty() => format!("~/{}", rest.display()),

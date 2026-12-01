@@ -4,6 +4,7 @@
 mod folder;
 mod launch;
 mod page;
+mod security;
 
 use std::path::PathBuf;
 use std::time::Duration;

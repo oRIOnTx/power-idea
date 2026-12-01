@@ -38,7 +38,8 @@ pub fn page(workspace: WeakEntity<Workspace>) -> SettingPage {
              in ~/Library/Application Support/power-idea/claude/settings.toml.",
         )
         .group(general_group())
-        .group(folder::group(workspace))
+        .group(folder::group(workspace.clone()))
+        .group(super::security::group(workspace))
 }
 
 fn general_group() -> SettingGroup {

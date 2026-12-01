@@ -303,6 +303,19 @@ is in the working tree only.
 - [x] **Claude folder** section in Settings → Claude Code: Edit Claude settings (`~/.claude/settings.json`),
       Edit global rules (`~/.claude/CLAUDE.md`, Markdown preview), Open ~/.claude; a missing file is created only
       on click (`{}` / empty, `claude_integration::home::ensure_file`, never overwrites).
+- [x] **Claude Code security check** (2026-12-01, `claude_integration::audit`, `workspace/claude_audit.rs`,
+      `claude/security.rs`): on project open, reads `~/.claude/{settings.json,CLAUDE.md}` and the project's
+      `.claude/settings{,.local}.json`, `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `.mcp.json`. Flags: sandbox
+      off / disabled by a project / escapable (`allowUnsandboxedCommands`) / silently skipped (`failIfUnavailable`),
+      `bypassPermissions`, broad `allow` rules (`Bash(*)`, sudo, interpreters, curl, rm, git push…), no deny rules
+      for `.env` / `~/.ssh`, `enableAllProjectMcpServers`, literal secrets in settings `env`, CLAUDE.md and `.mcp.json`
+      (kind only, never the value), curl|sh hooks, plain-HTTP MCP servers, global rules without a prompt-injection
+      guard. Warnings raise one sticky notification (Harden settings / Add security rules / Details); Settings →
+      Claude Code → Security check lists every finding with Open / fix buttons and Check again. Fixes write only
+      `~/.claude`: hardened settings merged into `settings.json` (lists gain entries, key order kept, backup
+      `settings.json.power-idea.bak`, invalid JSON left alone) and the security rules appended to `CLAUDE.md` once
+      (marker comment). Templates are built in (`crates/claude_integration/templates/`) and overridable by
+      `<config>/claude/security-rules.md` / `security-settings.json` (Edit … template buttons create them)
 - [x] **Versioning from git** (spec `docs/backlog/versioning-and-changelogs.md`): `scripts/version.sh` (annotated
       `v*` tag → version, commit count → build, `X.Y.Z (N)` on a tag / `X.Y.Z-dev.N+sha[.dirty]` after it,
       `APP_VERSION`/`APP_BUILD` without git) feeds `build.rs`, the bundle's Info.plist and the Welcome / About
@@ -463,6 +476,8 @@ Other candidates: Database gaps below.
 - Error journal: UI not clicked through by hand; native crashes (SIGSEGV, aborts in foreign code) are not
   captured (TODO in the crate docs); release builds are stripped, so their backtraces have no symbols and the
   fingerprint falls back to the message
+- Claude Code security check: notification and settings group not clicked through by hand; no re-check
+  when the files change (only on project open, Check again and after a fix)
 - Claude Code section: UI not clicked through by hand (logic is unit-tested, hooks via --settings verified once
   with a real `claude -p`); the gauge sidebar block sits under every sidebar panel; managed blocks written by the
   old Export to project stay in project `CLAUDE.md` files until removed by hand

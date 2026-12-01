@@ -27,6 +27,7 @@ mod busy_terminals;
 mod change_select;
 mod chrome;
 mod ci_tab;
+mod claude_audit;
 mod claude_terminal;
 mod close_confirm;
 mod code_nav;
@@ -107,6 +108,8 @@ impl Workspaces {
 
 /// Marker type keying one "language server failed" notification per server.
 struct ServerFailureNotice;
+/// The one notification of the Claude Code security check.
+struct ClaudeAuditNotice;
 
 /// A notification change queued outside a window context, applied on render.
 enum Notice {
@@ -122,6 +125,8 @@ enum Notice {
     Error(String),
     /// Any other notification (e.g. a GitHub Actions run finished).
     Plain(Box<Notification>),
+    /// Replaces the Claude Code security notification; `None` removes it.
+    ClaudeAudit(Option<Box<Notification>>),
 }
 
 impl Notice {
@@ -139,6 +144,12 @@ impl Notice {
             }
             Self::Error(message) => window.push_notification(Notification::error(message), cx),
             Self::Plain(notification) => window.push_notification(*notification, cx),
+            Self::ClaudeAudit(notification) => {
+                window.remove_notification::<ClaudeAuditNotice>(cx);
+                if let Some(notification) = notification {
+                    window.push_notification((*notification).id::<ClaudeAuditNotice>(), cx);
+                }
+            }
         }
     }
 }
@@ -235,6 +246,8 @@ pub struct Workspace {
     databases: crate::database::DatabaseStore,
     /// Notifications raised outside of a window context, shown on next render.
     pending_notices: Vec<Notice>,
+    /// Last result of the Claude Code security check (`claude_audit`).
+    claude_findings: Vec<claude_integration::audit::Finding>,
     /// Console to open once its data source finishes connecting.
     pending_console: Option<database_panel::PendingConsole>,
     /// Watches the project folder for changes made outside the IDE.
@@ -262,6 +275,7 @@ impl Workspace {
         workspace.start_lsp_event_loop(cx);
         workspace.preload_language_servers(cx);
         workspace.start_extensions(window, cx);
+        workspace.check_claude_config(true, cx);
         let this = cx.entity().downgrade();
         window.defer(cx, move |window, cx| {
             this.update(cx, |ws, cx| ws.restore_session(window, cx)).ok();
@@ -322,6 +336,7 @@ impl Workspace {
             databases,
             pending_console: None,
             pending_notices: Vec::new(),
+            claude_findings: Vec::new(),
             nav: navigation::NavHistory::default(),
             nav_paused: false,
             saved_session: None,
