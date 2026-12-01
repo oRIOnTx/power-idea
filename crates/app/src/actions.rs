@@ -138,6 +138,8 @@ actions!(
 
 actions!(palette, [SelectNext, SelectPrev]);
 
+actions!(welcome, [OpenSelectedProject]);
+
 /// Operations on a data source in the Database tool window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DatabaseOp {
@@ -630,8 +632,14 @@ fn default_keymap() -> Vec<KeyBinding> {
         KeyBinding::new("cmd-c", gha::CopySelection, Some(CI_LIST)),
         KeyBinding::new("up", SelectPrev, Some(GIT_LOG_CONTEXT)),
         KeyBinding::new("down", SelectNext, Some(GIT_LOG_CONTEXT)),
-        KeyBinding::new("up", SelectPrev, Some("Welcome > Input")),
-        KeyBinding::new("down", SelectNext, Some("Welcome > Input")),
+        // "Welcome" also covers its search input, and works while the search is hidden.
+        KeyBinding::new("up", SelectPrev, Some(crate::welcome::WELCOME_CONTEXT)),
+        KeyBinding::new("down", SelectNext, Some(crate::welcome::WELCOME_CONTEXT)),
+        KeyBinding::new(
+            "enter",
+            OpenSelectedProject,
+            Some(crate::welcome::WELCOME_CONTEXT),
+        ),
         KeyBinding::new("up", SelectPrev, Some("Palette > Input")),
         KeyBinding::new("down", SelectNext, Some("Palette > Input")),
         KeyBinding::new("up", SelectPrev, Some("Branches > Input")),

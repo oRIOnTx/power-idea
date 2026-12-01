@@ -1,6 +1,7 @@
 //! Welcome screen, JetBrains style: shown when no project is open (on start
 //! without a recent project, or after closing the last project window).
-//! Lists recent projects (↑/↓ to choose, Enter to open) and offers New Project / Open.
+//! Lists recent projects (↑/↓ to choose, Enter to open; a search field once the list is long)
+//! and offers New Project / Open.
 
 mod new_project;
 pub(crate) mod paths;
@@ -12,6 +13,7 @@ use std::path::PathBuf;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::notification::Notification;
+use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, TitleBar, WindowExt as _, h_flex, v_flex,
 };
@@ -19,7 +21,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use search::fuzzy_filter;
 
-use crate::actions::{SelectNext, SelectPrev};
+use crate::actions::{OpenSelectedProject, SelectNext, SelectPrev};
 use crate::config::AppConfig;
 use crate::style;
 
@@ -82,6 +84,14 @@ pub fn forget_closed(id: WindowId, cx: &mut App) -> bool {
     is_welcome
 }
 
+/// Recent projects from which on the search field is shown; shorter lists fit without it.
+const SEARCH_MIN_PROJECTS: usize = 7;
+
+/// Whether the search field is shown: for a long list, or while a query is still typed in.
+fn shows_search(recent: usize, query: &str) -> bool {
+    recent >= SEARCH_MIN_PROJECTS || !query.is_empty()
+}
+
 /// Stable avatar color slot for a project name.
 fn avatar_slot(name: &str, slots: usize) -> usize {
     name.bytes()
@@ -100,9 +110,12 @@ fn initials(name: &str) -> String {
 }
 
 pub struct Welcome {
+    /// Keeps the arrows and Enter working while the search field is hidden.
+    focus: FocusHandle,
     search: Entity<InputState>,
     /// Highlighted row among the filtered projects.
     selected: usize,
+    scroll: ScrollHandle,
     _subscription: Subscription,
 }
 
@@ -116,21 +129,42 @@ impl Welcome {
                 |this, _, event: &InputEvent, window, cx| match event {
                     InputEvent::Change => {
                         this.selected = 0;
+                        this.scroll.scroll_to_item(0);
                         cx.notify();
                     }
-                    InputEvent::PressEnter { .. } => {
-                        if let Some(path) = this.projects(cx).get(this.selected).cloned() {
-                            Self::open(path, window, cx);
-                        }
-                    }
+                    InputEvent::PressEnter { .. } => this.open_selected(window, cx),
                     _ => {}
                 },
             );
-        search.update(cx, |input, cx| input.focus(window, cx));
-        Self {
+        let focus = cx.focus_handle();
+        let this = Self {
+            focus,
             search,
             selected: 0,
+            scroll: ScrollHandle::new(),
             _subscription: subscription,
+        };
+        this.focus_default(window, cx);
+        this
+    }
+
+    fn search_visible(&self, cx: &App) -> bool {
+        let recent = cx.global::<AppConfig>().0.recent_projects.len();
+        shows_search(recent, &self.search.read(cx).value())
+    }
+
+    /// Focuses the search field when it is shown, the window itself otherwise.
+    fn focus_default(&self, window: &mut Window, cx: &mut App) {
+        if self.search_visible(cx) {
+            self.search.update(cx, |input, cx| input.focus(window, cx));
+        } else {
+            window.focus(&self.focus, cx);
+        }
+    }
+
+    fn open_selected(&self, window: &mut Window, cx: &mut App) {
+        if let Some(path) = self.projects(cx).get(self.selected).cloned() {
+            Self::open(path, window, cx);
         }
     }
 
@@ -145,6 +179,7 @@ impl Welcome {
         let count = self.projects(cx).len();
         if count > 0 {
             self.selected = self.selected.saturating_add_signed(delta).min(count - 1);
+            self.scroll.scroll_to_item(self.selected);
             cx.notify();
         }
     }
@@ -261,9 +296,15 @@ impl Welcome {
 }
 
 impl Render for Welcome {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let home = dirs::home_dir().unwrap_or_default();
         let has_recent = !cx.global::<AppConfig>().0.recent_projects.is_empty();
+        let search_visible = self.search_visible(cx);
+        // Forgetting projects can hide the focused search field; move focus off it (deferred:
+        // focusing re-enters this entity).
+        if !search_visible && self.search.read(cx).focus_handle(cx).contains_focused(window, cx) {
+            cx.defer_in(window, |this, window, cx| this.focus_default(window, cx));
+        }
         let projects = self.projects(cx);
         self.selected = self.selected.min(projects.len().saturating_sub(1));
         let rows: Vec<AnyElement> = projects
@@ -363,8 +404,8 @@ impl Render for Welcome {
                     .w_full()
                     .items_center()
                     .gap_2()
-                    .child(
-                        div().flex_1().min_w_0().mr(px(2.)).child(
+                    .child(div().flex_1().min_w_0().mr(px(2.)).when(search_visible, |el| {
+                        el.child(
                             Input::new(&self.search)
                                 .prefix(
                                     Icon::new(IconName::Search)
@@ -372,8 +413,8 @@ impl Render for Welcome {
                                         .text_color(theme.muted_foreground),
                                 )
                                 .cleanable(true),
-                        ),
-                    )
+                        )
+                    }))
                     .child(
                         Button::new("new-project")
                             .primary()
@@ -398,16 +439,23 @@ impl Render for Welcome {
                 v_flex()
                     .id("recent-projects")
                     .flex_1()
+                    .min_h_0()
                     .mt_4()
                     .mx(px(-4.))
                     .gap_1p5()
                     .overflow_y_scroll()
+                    .track_scroll(&self.scroll)
                     .children(rows)
+                    .vertical_scrollbar(&self.scroll)
                     .into_any_element()
             });
 
         v_flex()
             .key_context(WELCOME_CONTEXT)
+            .track_focus(&self.focus)
+            .on_action(cx.listener(|this, _: &OpenSelectedProject, window, cx| {
+                this.open_selected(window, cx);
+            }))
             .on_action(cx.listener(|this, _: &SelectNext, _, cx| this.step(1, cx)))
             .on_action(cx.listener(|this, _: &SelectPrev, _, cx| this.step(-1, cx)))
             .size_full()
@@ -440,7 +488,7 @@ impl Render for Welcome {
 
 #[cfg(test)]
 mod tests {
-    use super::{avatar_slot, initials};
+    use super::{SEARCH_MIN_PROJECTS, avatar_slot, initials, shows_search};
 
     #[test]
     fn makes_avatars() {
@@ -450,5 +498,14 @@ mod tests {
         assert_eq!(initials("--"), "");
         assert_eq!(avatar_slot("lms", 6), avatar_slot("lms", 6));
         assert!(avatar_slot("power-idea", 6) < 6);
+    }
+
+    #[test]
+    fn shows_search_for_long_lists_or_a_typed_query() {
+        assert!(!shows_search(0, ""));
+        assert!(!shows_search(SEARCH_MIN_PROJECTS - 1, ""));
+        assert!(shows_search(SEARCH_MIN_PROJECTS, ""));
+        // A query typed before the list shrank stays visible so it can be cleared.
+        assert!(shows_search(2, "pow"));
     }
 }

@@ -132,6 +132,8 @@ is in the working tree only.
       expression evaluation; paused line highlighted. `[config.debug]` in run.toml; detected for Rails/RSpec,
       cargo run, go run, Django, pytest. Verified live against rdbg and lldb-dap (`cargo test -p dap -- --ignored`)
 - [x] Welcome screen restyled after the README illustration (centered title, 48 px project rows, ↑/↓ + Enter)
+- [x] Welcome project list scrolls with a scrollbar and follows the ↑/↓ selection; the search field appears
+      only from 7 recent projects (or while a query is typed). UI not yet verified by hand
 - [x] Project tree: Cut / Copy / Paste of files and folders (Finder-style " copy" names, folders recursively,
       moves across volumes, open tabs follow moved files; Paste into the clicked folder or the file's folder)
 - [x] Graphite theme: a lighter dark theme in the style of current JetBrains IDEs (editor #1E1F22, panels
