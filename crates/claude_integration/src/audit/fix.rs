@@ -57,8 +57,8 @@ pub fn add_rules(claude_md: &Path, template: &str) -> Result<bool> {
 
 /// Merges `template` into the settings file (lists gain the missing entries, values in the
 /// template win), keeping a backup of the previous file. An invalid file is left untouched.
-/// Returns whether it wrote.
-pub fn harden_settings(settings_json: &Path, template: &Value) -> Result<bool> {
+/// Returns what changed, one line per setting (empty: nothing was written).
+pub fn harden_settings(settings_json: &Path, template: &Value) -> Result<Vec<String>> {
     let current = match fs::read_to_string(settings_json) {
         Ok(text) => Some(text),
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
@@ -72,10 +72,10 @@ pub fn harden_settings(settings_json: &Path, template: &Value) -> Result<bool> {
     if !value.is_object() {
         bail!("{} must hold a JSON object", settings_json.display());
     }
-    let before = value.clone();
-    merge(&mut value, template);
-    if value == before {
-        return Ok(false);
+    let mut changes = Vec::new();
+    merge(&mut value, template, "", &mut changes);
+    if changes.is_empty() {
+        return Ok(changes);
     }
     if let Some(text) = &current {
         let backup = backup_path(settings_json);
@@ -83,7 +83,7 @@ pub fn harden_settings(settings_json: &Path, template: &Value) -> Result<bool> {
     }
     let text = serde_json::to_string_pretty(&value).context("serializing settings")? + "\n";
     write_atomic(settings_json, &text)?;
-    Ok(true)
+    Ok(changes)
 }
 
 pub fn backup_path(settings_json: &Path) -> PathBuf {
@@ -92,26 +92,46 @@ pub fn backup_path(settings_json: &Path) -> PathBuf {
     PathBuf::from(name)
 }
 
-fn merge(target: &mut Value, template: &Value) {
+/// Merges `template` into `target`, describing every change at its dotted `path` in `changes`.
+fn merge(target: &mut Value, template: &Value, path: &str, changes: &mut Vec<String>) {
     match (target, template) {
         (Value::Object(target), Value::Object(template)) => {
             for (key, value) in template {
-                match target.get_mut(key) {
-                    Some(existing) => merge(existing, value),
-                    None => {
-                        target.insert(key.clone(), value.clone());
-                    }
+                let child = if path.is_empty() {
+                    key.clone()
+                } else {
+                    format!("{path}.{key}")
+                };
+                if let Some(existing) = target.get_mut(key) {
+                    merge(existing, value, &child, changes);
+                } else {
+                    changes.push(format!("{child} = {}", short(value)));
+                    target.insert(key.clone(), value.clone());
                 }
             }
         }
         (Value::Array(target), Value::Array(template)) => {
-            for item in template {
-                if !target.contains(item) {
-                    target.push(item.clone());
-                }
+            let added: Vec<&Value> = template.iter().filter(|item| !target.contains(item)).collect();
+            if added.is_empty() {
+                return;
             }
+            let list: Vec<String> = added.iter().map(|item| short(item)).collect();
+            changes.push(format!("{path} + {}", list.join(", ")));
+            target.extend(added.into_iter().cloned());
         }
-        (target, template) => *target = template.clone(),
+        (target, template) if target != template => {
+            changes.push(format!("{path}: {} → {}", short(target), short(template)));
+            *target = template.clone();
+        }
+        _ => {}
+    }
+}
+
+/// A value as it reads in a notification: strings without quotes, objects as compact JSON.
+fn short(value: &Value) -> String {
+    match value {
+        Value::String(text) => text.clone(),
+        other => other.to_string(),
     }
 }
 
@@ -187,9 +207,24 @@ mod tests {
         )
         .unwrap();
         let template: Value = serde_json::from_str(SETTINGS_TEMPLATE).unwrap();
-        assert!(harden_settings(&path, &template).unwrap());
+        let changes = harden_settings(&path, &template).unwrap();
         assert!(
-            !harden_settings(&path, &template).unwrap(),
+            changes.contains(&"sandbox.enabled: false → true".to_string()),
+            "{changes:?}"
+        );
+        assert!(changes.contains(&"sandbox.allowUnsandboxedCommands = false".to_string()));
+        assert!(
+            changes
+                .iter()
+                .any(|c| c.starts_with("permissions.deny + Read(./.env.*)")),
+            "{changes:?}"
+        );
+        assert!(
+            changes.iter().all(|c| !c.contains("Read(./.env),")),
+            "rules already there are not listed: {changes:?}"
+        );
+        assert!(
+            harden_settings(&path, &template).unwrap().is_empty(),
             "a second run changes nothing"
         );
 

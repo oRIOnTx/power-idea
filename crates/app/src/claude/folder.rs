@@ -90,7 +90,7 @@ fn notify_error(message: String, window: &mut Window, cx: &mut App) {
 }
 
 /// `path` with the home folder shown as `~`.
-pub(super) fn tilde(path: &Path) -> String {
+pub(crate) fn tilde(path: &Path) -> String {
     let home = dirs::home_dir().unwrap_or_default();
     match path.strip_prefix(&home) {
         Ok(rest) if !home.as_os_str().is_empty() => format!("~/{}", rest.display()),

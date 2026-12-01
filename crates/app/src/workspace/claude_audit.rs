@@ -41,20 +41,30 @@ impl Workspace {
         .detach();
     }
 
-    /// Writes the fix into `~/.claude`, reports it and checks again.
+    /// Writes the fix into `~/.claude`, reports what changed and what the check still finds.
     pub fn apply_claude_fix(&mut self, fix: Fix, cx: &mut Context<Self>) {
         let (Some(home), Some(ide_dir)) = (crate::claude::claude_home(), crate::claude::claude_dir()) else {
             return;
         };
+        let sources = Sources {
+            claude_home: home.clone(),
+            project: Some(self.root.clone()),
+        };
         cx.spawn(async move |this, cx| {
             let result = cx
-                .background_spawn(async move { apply(fix, &home, &ide_dir.root) })
+                .background_spawn(async move {
+                    let applied = apply(fix, &home, &ide_dir.root)?;
+                    let remaining: Vec<String> = audit::run(&sources)
+                        .into_iter()
+                        .filter(|f| f.fix == Some(fix))
+                        .map(|f| f.title)
+                        .collect();
+                    anyhow::Ok((applied, remaining))
+                })
                 .await;
             this.update(cx, |ws, cx| {
                 let notice = match result {
-                    Ok(message) => Notice::Plain(Box::new(
-                        Notification::success(message).title("Claude Code settings updated"),
-                    )),
+                    Ok((applied, remaining)) => Notice::Plain(Box::new(fix_notification(applied, remaining))),
                     Err(err) => Notice::Error(format!("{err:#}")),
                 };
                 ws.pending_notices.push(notice);
@@ -151,31 +161,106 @@ fn fix_button(id: &'static str, label: &'static str, fix: Fix, workspace: &WeakE
         })
 }
 
-/// Runs off the UI thread; returns what changed, for the notification.
-fn apply(fix: Fix, home: &std::path::Path, ide_dir: &std::path::Path) -> Result<String> {
+/// What a fix did, for the notification.
+struct Applied {
+    /// The file written (or that already had everything).
+    file: String,
+    /// One line per change; empty when the file already had everything.
+    changes: Vec<String>,
+    /// Shown under the changes, e.g. where the backup is.
+    note: Option<String>,
+}
+
+/// Lines listed before "…and N more".
+const CHANGES_SHOWN: usize = 8;
+
+fn fix_notification(applied: Applied, remaining: Vec<String>) -> Notification {
+    let changed = !applied.changes.is_empty();
+    let (kind, title) = match (changed, remaining.is_empty()) {
+        (true, _) => (NotificationType::Success, format!("Updated {}", applied.file)),
+        (false, true) => (
+            NotificationType::Info,
+            format!("{} is already up to date", applied.file),
+        ),
+        (false, false) => (
+            NotificationType::Warning,
+            format!("Nothing to change in {}", applied.file),
+        ),
+    };
+    let notification = Notification::new().with_type(kind).title(title).autohide(false);
+    notification.content(move |_, _, cx| fix_body(&applied, &remaining, cx))
+}
+
+fn fix_body(applied: &Applied, remaining: &[String], cx: &App) -> AnyElement {
+    let muted = cx.theme().muted_foreground;
+    let more = applied.changes.len().saturating_sub(CHANGES_SHOWN);
+    let still = (!remaining.is_empty()).then(|| {
+        v_flex()
+            .gap_1()
+            .child(div().text_xs().text_color(muted).child(
+                "Still reported (set elsewhere, e.g. the project's .claude/settings.json, or needs a manual edit):",
+            ))
+            .children(remaining.iter().map(|title| div().text_sm().child(format!("• {title}"))))
+    });
+    v_flex()
+        .gap_2()
+        .child(
+            v_flex().gap_1().text_sm().children(
+                applied
+                    .changes
+                    .iter()
+                    .take(CHANGES_SHOWN)
+                    .map(|change| div().child(format!("• {change}"))),
+            ),
+        )
+        .children((more > 0).then(|| {
+            div()
+                .text_xs()
+                .text_color(muted)
+                .child(format!("…and {more} more."))
+        }))
+        .children(
+            applied
+                .note
+                .clone()
+                .map(|note| div().text_xs().text_color(muted).child(note)),
+        )
+        .children(still)
+        .into_any_element()
+}
+
+/// Runs off the UI thread.
+fn apply(fix: Fix, home: &std::path::Path, ide_dir: &std::path::Path) -> Result<Applied> {
     use claude_integration::{audit::fix, home as files};
+    let tilde = |path: &std::path::Path| crate::claude::folder::tilde(path);
     match fix {
         Fix::AddRules => {
             let path = files::global_rules(home);
-            Ok(if fix::add_rules(&path, &fix::rules_template(ide_dir))? {
-                format!("Security rules added to {}.", path.display())
-            } else {
-                "The security rules are already in CLAUDE.md.".into()
+            let added = fix::add_rules(&path, &fix::rules_template(ide_dir))?;
+            Ok(Applied {
+                file: tilde(&path),
+                changes: if added {
+                    vec!["Security rules appended at the end of the file".into()]
+                } else {
+                    Vec::new()
+                },
+                note: None,
             })
         }
         Fix::HardenSettings => {
             let path = files::user_settings(home);
-            Ok(
-                if fix::harden_settings(&path, &fix::settings_template(ide_dir)?)? {
-                    format!(
-                        "Sandbox and deny rules merged into {}. Backup: {}. Restart claude sessions to apply.",
-                        path.display(),
-                        fix::backup_path(&path).display()
-                    )
-                } else {
-                    "settings.json already has everything from the template.".into()
-                },
-            )
+            let changes = fix::harden_settings(&path, &fix::settings_template(ide_dir)?)?;
+            let note = (!changes.is_empty()).then(|| {
+                format!(
+                    "Backup: {}. Restart running claude sessions to apply.",
+                    tilde(&fix::backup_path(&path))
+                )
+            });
+            Ok(Applied {
+                file: tilde(&path),
+                changes,
+                note,
+            })
         }
     }
 }
