@@ -26,6 +26,8 @@ pub struct EditorTab {
     pub execution_mark: Option<component::input::RangeDecorationCollection>,
     /// Set for a file opened from a server (Remote Files): `path` is then its local cache copy.
     pub remote: Option<RemoteFile>,
+    /// Git blame annotations, while they are shown.
+    pub blame: Option<crate::annotate::BlameView>,
     pub _subscriptions: Vec<Subscription>,
 }
 
@@ -99,6 +101,13 @@ pub struct RevertUndo {
     pub after: String,
 }
 
+/// A file at a past revision, read-only and annotated ("Annotate previous revision").
+pub struct RevisionTab {
+    pub title: String,
+    pub state: Entity<EditorState>,
+    pub blame: crate::annotate::BlameView,
+}
+
 /// Raster image viewer.
 pub struct ImageTab {
     pub path: PathBuf,
@@ -125,6 +134,7 @@ pub enum CenterTab {
     Errors(Entity<crate::errors::ErrorsView>),
     /// GitHub Actions runs of the project (one per window).
     Ci(Entity<crate::github_actions::CiView>),
+    Revision(RevisionTab),
 }
 
 impl CenterTab {
@@ -137,7 +147,8 @@ impl CenterTab {
             | Self::Conflicts
             | Self::Console { .. }
             | Self::Errors(_)
-            | Self::Ci(_) => None,
+            | Self::Ci(_)
+            | Self::Revision(_) => None,
         }
     }
 
@@ -151,7 +162,8 @@ impl CenterTab {
             | Self::Conflicts
             | Self::Console { .. }
             | Self::Errors(_)
-            | Self::Ci(_) => None,
+            | Self::Ci(_)
+            | Self::Revision(_) => None,
         }
     }
 
@@ -165,6 +177,7 @@ impl CenterTab {
             Self::Console { title, .. } => title.clone(),
             Self::Errors(_) => "Errors".into(),
             Self::Ci(_) => "GitHub Actions".into(),
+            Self::Revision(tab) => tab.title.clone(),
         }
     }
 

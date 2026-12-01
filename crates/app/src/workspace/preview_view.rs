@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::input::Editor;
+use gpui_kit::component::input::{Editor, EditorState};
 use gpui_kit::component::text::TextView;
 use gpui_kit::component::{
     ActiveTheme as _, Selectable as _, Sizable as _, h_flex, h_resizable, resizable_panel, v_flex,
@@ -15,7 +15,7 @@ use gpui_kit::*;
 
 use super::Workspace;
 use crate::actions::CODE_EDITOR_CONTEXT;
-use crate::editor::{CenterTab, EditorTab, ImageTab};
+use crate::editor::{CenterTab, EditorTab, ImageTab, RevisionTab};
 use crate::editor_zoom;
 use crate::preview::{self, PreviewKind, PreviewMode};
 use crate::style;
@@ -106,14 +106,12 @@ impl Workspace {
             .size_full()
             .overflow_hidden()
             .relative()
-            .child(
-                Editor::new(&tab.state)
-                    .bordered(false)
-                    .size_full()
-                    .text_size(editor_zoom::font_size(cx))
-                    // Code shows `!=`, `<=`, `>=` as typed, not as `≠`, `≤`, `≥` ligatures.
-                    .font_features(FontFeatures::disable_ligatures()),
-            )
+            .child(self.render_annotated_editor(
+                &tab.state,
+                tab.blame.as_ref(),
+                code_editor(&tab.state, cx),
+                cx,
+            ))
             .child(editor_zoom::gesture_layer())
             .into_any_element();
         let Some(preview) = &tab.preview else {
@@ -136,6 +134,17 @@ impl Workspace {
             .size_full()
             .child(self.render_preview_toolbar(preview.kind, preview.mode, cx))
             .child(div().flex_1().overflow_hidden().child(body))
+            .into_any_element()
+    }
+
+    /// A read-only file at a past revision, annotated.
+    pub(super) fn render_revision_tab(&self, tab: &RevisionTab, cx: &mut Context<Self>) -> AnyElement {
+        let editor = code_editor(&tab.state, cx).readonly(true);
+        div()
+            .key_context(CODE_EDITOR_CONTEXT)
+            .size_full()
+            .overflow_hidden()
+            .child(self.render_annotated_editor(&tab.state, Some(&tab.blame), editor, cx))
             .into_any_element()
     }
 
@@ -299,4 +308,14 @@ fn render_svg(svg: Arc<Image>, cx: &App) -> AnyElement {
                 }),
         )
         .into_any_element()
+}
+
+/// The code editor element as every file tab shows it.
+fn code_editor(state: &Entity<EditorState>, cx: &App) -> Editor {
+    Editor::new(state)
+        .bordered(false)
+        .size_full()
+        .text_size(editor_zoom::font_size(cx))
+        // Code shows `!=`, `<=`, `>=` as typed, not as `≠`, `≤`, `≥` ligatures.
+        .font_features(FontFeatures::disable_ligatures())
 }

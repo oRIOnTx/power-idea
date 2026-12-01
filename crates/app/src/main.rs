@@ -1,4 +1,5 @@
 mod actions;
+mod annotate;
 mod assets;
 mod branches_popup;
 mod claude;

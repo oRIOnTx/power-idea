@@ -301,6 +301,7 @@ impl Workspace {
                     git.message.update(cx, |m, cx| m.set_value("", window, cx));
                 }
                 window.push_notification(Notification::success("Committed"), cx);
+                ws.reload_blames(window, cx);
                 // As in JetBrains, Commit and Push goes on to the Push dialog.
                 if push {
                     ws.open_push_dialog(None, window, cx);
@@ -398,6 +399,7 @@ impl Workspace {
                 tab.saved_text = text.into();
             }
         }
+        self.reload_blames(window, cx);
     }
 
     pub(super) fn open_change_diff(

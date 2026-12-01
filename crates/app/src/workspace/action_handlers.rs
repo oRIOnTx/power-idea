@@ -17,6 +17,8 @@ impl Workspace {
         }))
         .on_action(cx.listener(|this, _: &GotoFile, w, cx| this.open_palette(PaletteMode::GotoFile, w, cx)))
         .on_action(cx.listener(|this, _: &RevertSelectedHunk, w, cx| this.revert_selected_hunk(w, cx)))
+        .on_action(cx.listener(|this, _: &ToggleGitBlame, w, cx| this.toggle_git_blame(w, cx)))
+        .on_action(cx.listener(|this, action: &BlameAction, w, cx| this.handle_blame_action(action, w, cx)))
         .on_action(cx.listener(|this, _: &UndoHunkRevert, w, cx| this.undo_hunk_revert(w, cx)))
         .on_action(
             cx.listener(|this, _: &RecentFiles, w, cx| this.open_palette(PaletteMode::RecentFiles, w, cx)),

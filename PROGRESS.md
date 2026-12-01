@@ -485,6 +485,18 @@ is in the working tree only.
       HEAD with the unsaved text (`Repo::diff_file_with_text`). Modified / renamed files only (new and deleted
       files use Rollback); no "Unstage hunk" (there is no staged diff view)
 
+- [x] Annotate with Git Blame (JetBrains "Annotate"): right-click the line-number gutter (or the editor, Find
+      Action, ⌥⇧⌘B) toggles a column left of the line numbers — date and author on the first line of each run of
+      lines from one commit, a separator between runs, warmer background for newer commits, "Not committed yet"
+      for new and edited lines. Hover: full hash, author and email, date and time, full message; click
+      highlights the commit's lines in the file; menu: Copy Revision Hash, Show Commit Diff, Annotate Previous
+      Revision (opens the file at the parent commit read-only, annotated, at that line). `git blame --porcelain
+      -M` runs in the background (unsaved text via `--contents -`); edits shift the annotations at once and
+      blame again 1.2 s after typing stops; save, commit, checkout and file changes reload it. The column is a
+      custom element that reads the editor's line layout each frame (scrolling, folds, soft wrap). Annotated
+      files stay annotated when reopened in the same session. Logic in `vcs::blame` (porcelain parsing, groups,
+      line shifting, rename following, dates) and `annotate.rs`, unit-tested
+
 ## Backlog
 - GitHub Actions: `ci_rerun_failed` MCP tool behind a setting (off by default), if ever wanted
 
@@ -529,6 +541,10 @@ Other candidates: Database gaps below.
 - Revert hunk: not clicked through by hand; the arrow sits in the diff's marker lane (left of the after pane's
   code for added/changed lines, of the before pane's for pure deletions), not in a separate middle gutter
   (gpui-kit's Diff has none)
+- Git blame: not clicked through by hand; the editor right-click menu is now built by the IDE (gpui-kit gives
+  a custom menu no capability info, so Go to Definition / Show Code Actions are always enabled); the column
+  width is estimated from character counts, not measured; no blame cache across tabs (each annotated editor
+  runs its own `git blame`); `-C` (moved-between-files lines) is off for speed
 - Replace in Files searches files as saved on disk (unsaved edits in open editors are replaced but not previewed); no regex
 - `db` test `sqlite_queries_schema_and_limits` failed once; temp DB names now use a counter instead of the clock
 - Navigation: Rename does not save changed open editors; ruby-lsp formats only with RuboCop installed;

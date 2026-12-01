@@ -3,6 +3,7 @@
 //! Using the CLI (like JetBrains IDEs do) means the user's credentials, SSH
 //! agent, hooks and `.gitconfig` all work without extra configuration.
 
+mod blame;
 mod branching;
 mod conflicts;
 mod graph;
@@ -22,6 +23,7 @@ use std::process::{Command, Output};
 
 use anyhow::{Context as _, Result, bail};
 
+pub use blame::{Blame, BlameCommit, BlameGroup, format_date, format_date_time, parse_porcelain};
 pub use conflicts::{
     ConflictChunk, ConflictSegment, Resolution, Side, conflict_count, parse_conflicts, resolve,
 };

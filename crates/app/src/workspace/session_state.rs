@@ -78,7 +78,8 @@ impl Workspace {
                 | CenterTab::Conflicts
                 | CenterTab::Console { .. }
                 | CenterTab::Errors(_)
-                | CenterTab::Ci(_) => continue,
+                | CenterTab::Ci(_)
+                | CenterTab::Revision(_) => continue,
             };
             if self.active_tab == Some(ix) {
                 active = Some(tabs.len());

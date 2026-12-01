@@ -68,6 +68,7 @@ actions!(
         UpdateProject,
         ShowGitLog,
         RevertSelectedHunk,
+        ToggleGitBlame,
         UndoHunkRevert,
         Branches,
         NewBranch,
@@ -219,6 +220,22 @@ impl GitLogAction {
             target: target.into(),
         })
     }
+}
+
+/// Operations from the git blame annotation column on the commit of a line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BlameOp {
+    CopyRevision,
+    ShowDiff,
+    AnnotatePrevious,
+}
+
+/// Runs `op` for the annotated `line` (zero-based) of the active editor.
+#[derive(Clone, Debug, PartialEq, Eq, Action)]
+#[action(namespace = git, no_json)]
+pub struct BlameAction {
+    pub op: BlameOp,
+    pub line: usize,
 }
 
 /// File operations from the project tree and tab context menus.
@@ -395,6 +412,7 @@ pub fn palette_actions() -> Vec<(&'static str, Box<dyn Action>)> {
         ("Git Log", Box::new(ShowGitLog)),
         ("Refresh Git Log", GitLogAction::boxed(GitLogOp::Refresh, "")),
         ("Revert Hunk (Diff)", Box::new(RevertSelectedHunk)),
+        ("Annotate with Git Blame", Box::new(ToggleGitBlame)),
         ("Undo Hunk Revert (Diff)", Box::new(UndoHunkRevert)),
         ("Branches…", Box::new(Branches)),
         ("New Branch…", Box::new(NewBranch)),
@@ -551,6 +569,8 @@ fn default_keymap() -> Vec<KeyBinding> {
         KeyBinding::new("cmd-t", UpdateProject, ws),
         KeyBinding::new("alt-cmd-n", NewBranch, ws),
         KeyBinding::new("cmd-9", ShowGitLog, ws),
+        // JetBrains has no default key for Annotate; this one is free in its macOS keymap.
+        KeyBinding::new("alt-shift-cmd-b", ToggleGitBlame, ws),
         // In the local-changes diff, as in JetBrains: Revert the selected change, ⌘Z undoes it.
         KeyBinding::new("alt-cmd-z", RevertSelectedHunk, Some("Diff")),
         KeyBinding::new("cmd-z", UndoHunkRevert, Some("Diff")),

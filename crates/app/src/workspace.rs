@@ -21,6 +21,7 @@ use crate::project_tree;
 use crate::terminal::TerminalView;
 
 mod action_handlers;
+mod annotate;
 mod branches;
 mod breadcrumbs;
 mod busy_terminals;
@@ -210,6 +211,8 @@ pub struct Workspace {
     left_panel: LeftPanel,
     git: Option<git::GitState>,
     git_log: Option<git_log::GitLogState>,
+    /// Files annotated with git blame in this session; reopening one annotates it again.
+    annotated: HashSet<PathBuf>,
     /// The open Branches popup under the title bar's branch widget.
     branches_popup: Option<(Entity<crate::branches_popup::BranchesPopup>, Subscription)>,
     /// Open editors, read by word completion.
@@ -367,6 +370,7 @@ impl Workspace {
             left_panel: LeftPanel::Project,
             git: None,
             git_log: None,
+            annotated: HashSet::new(),
             branches_popup: None,
             open_buffers: crate::word_completion::OpenBuffers::default(),
             run_configs: Vec::new(),
@@ -537,6 +541,7 @@ impl Render for Workspace {
             Some(CenterTab::Console { console, .. }) => Some(console.clone().into_any_element()),
             Some(CenterTab::Errors(view)) => Some(view.clone().into_any_element()),
             Some(CenterTab::Ci(view)) => Some(view.clone().into_any_element()),
+            Some(CenterTab::Revision(tab)) => Some(self.render_revision_tab(tab, cx)),
             Some(CenterTab::Conflicts) => Some(self.render_conflicts_tab(cx)),
             Some(CenterTab::Settings) => Some(
                 div()

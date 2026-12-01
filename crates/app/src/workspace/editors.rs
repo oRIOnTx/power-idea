@@ -72,6 +72,7 @@ impl Workspace {
             };
             let ix = self.push_editor_tab(path, rel.to_string(), text, None, window, cx);
             self.attach_language_server(ix, cx);
+            self.restore_blame(ix, window, cx);
             self.send_extension_event("file_opened", rel, cx);
             let path = self.root.join(rel);
             self.refresh_breakpoint_marks(&path, cx);
@@ -135,6 +136,7 @@ impl Workspace {
             breakpoint_marks: None,
             execution_mark: None,
             remote,
+            blame: None,
             _subscriptions: subscriptions,
         }));
         self.tabs.len() - 1
@@ -180,6 +182,7 @@ impl Workspace {
                 error_journal::mark_all_seen();
             }
             CenterTab::Ci(view) => view.read(cx).focus_handle().clone().focus(window, cx),
+            CenterTab::Revision(tab) => tab.state.update(cx, |state, cx| state.focus(window, cx)),
         }
         self.sync_ci_visibility(cx);
         cx.notify();
@@ -244,6 +247,7 @@ impl Workspace {
                 Self::lsp_did_save(tab);
                 let rel = tab.rel.clone();
                 self.refresh_git(cx);
+                self.reload_blames(window, cx);
                 self.send_extension_event("file_saved", &rel, cx);
                 cx.notify();
                 true
