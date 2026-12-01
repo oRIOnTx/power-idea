@@ -1,9 +1,11 @@
 //! Project-wide search primitives: file index with fuzzy matching and
 //! plain-text "find in files". UI-agnostic so it can be reused by any frontend.
 
+mod rank;
 mod replace;
 mod words;
 
+pub use rank::{completion_tier, rank_completions};
 pub use replace::{match_ranges, replace_all};
 pub use words::{is_word_char, word_before, word_completions};
 

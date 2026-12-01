@@ -1,5 +1,6 @@
 //! Completion that works in every language: words already written in the file and in
 //! other open files, listed under the language server's items (or alone without one).
+//! The editor shows items as given, so they are filtered and ranked here.
 
 use std::cell::RefCell;
 use std::collections::HashSet;
@@ -7,7 +8,7 @@ use std::rc::Rc;
 
 use anyhow::Result;
 use gpui_kit::base::input::Rope;
-use gpui_kit::component::input::{CompletionProvider, EditorState, RopeExt as _};
+use gpui_kit::component::input::{CompletionProvider, EditorState, RopeExt as _, highlight_characters};
 use gpui_kit::*;
 use lsp::lsp_types::{self, CompletionItemKind, CompletionResponse, CompletionTriggerKind};
 
@@ -36,6 +37,8 @@ impl WordCompletion {
     /// it already has.
     pub fn install(state: &mut EditorState, language: &str, own: EntityId, buffers: OpenBuffers) {
         let lsp = state.lsp_mut();
+        // The default paints `filter_text`'s length, not what was typed.
+        lsp.set_completion_highlighter(Rc::new(highlight_characters));
         let inner = lsp.completion_provider.take();
         lsp.completion_provider = Some(Rc::new(Self {
             inner,
@@ -75,7 +78,7 @@ impl CompletionProvider for WordCompletion {
             .map(|inner| inner.completions(text, offset, trigger, window, cx));
         let (text, others) = (text.clone(), self.other_texts(cx));
         cx.background_spawn(async move {
-            let mut items = match server {
+            let server_items = match server {
                 Some(task) => match task.await {
                     Ok(CompletionResponse::Array(items)) => items,
                     Ok(CompletionResponse::List(list)) => list.items,
@@ -85,6 +88,7 @@ impl CompletionProvider for WordCompletion {
             };
             let current = text.to_string();
             let prefix = search::word_before(&current, offset);
+            let mut items = search::rank_completions(prefix, server_items, match_keys);
             if invoked || (auto_popup && prefix.chars().count() >= MIN_PREFIX) {
                 let others: Vec<String> = others.iter().map(Rope::to_string).collect();
                 let others: Vec<&str> = others.iter().map(String::as_str).collect();
@@ -94,6 +98,11 @@ impl CompletionProvider for WordCompletion {
                     text.offset_to_position(offset),
                 );
                 items.extend(word_items(&items, words, range));
+                // Words only match by prefix: they go after the server's prefix matches
+                // of the same tier, before its hump matches.
+                items.sort_by_key(|item| {
+                    search::completion_tier(prefix, match_keys(item).0).unwrap_or(u8::MAX)
+                });
             }
             // Asked again on every key, so the list follows the typed prefix.
             Ok(CompletionResponse::List(lsp_types::CompletionList {
@@ -110,6 +119,12 @@ impl CompletionProvider for WordCompletion {
                 .as_ref()
                 .is_some_and(|inner| inner.is_completion_trigger(offset, new_text, cx))
     }
+}
+
+/// (text matched against the typed prefix, server's sort key) of a completion item.
+fn match_keys(item: &lsp_types::CompletionItem) -> (&str, &str) {
+    let text = item.filter_text.as_deref().unwrap_or(&item.label);
+    (text, item.sort_text.as_deref().unwrap_or(text))
 }
 
 /// Prose, where a list popping up on every word would get in the way.

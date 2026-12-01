@@ -213,6 +213,9 @@ is in the working tree only.
       other open files (most used first), listed under the language server's items without duplicates, or
       alone without a server; from 2 typed characters, prose (Markdown, text) only on ⌃Space (Basic
       Completion, also forces the list anywhere) — `search::word_completions`, `word_completion.rs`
+- [x] Completion list filtered and ranked by the typed prefix (gpui-kit shows server items as given): exact
+      prefix → prefix ignoring case/`_@$:` → word-start humps (`fn` → `full_name`), then `sortText`; matched
+      letters highlighted; typed words sent to servers as Invoked, not as trigger characters — `search::rank`
 - [x] Built-in language servers for HTML, CSS/Less, JSON, YAML, shell scripts (`.sh` only: `.env` and
       Dockerfiles share the bash highlighter), TOML, Lua, C/C++ and Swift (Apple's clangd /
       sourcekit-lsp via `xcrun`), Java, Kotlin, PHP, Elixir and Zig; LSP `languageId`s where the protocol

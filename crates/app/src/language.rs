@@ -561,12 +561,13 @@ impl CompletionProvider for DocumentLsp {
         cx: &mut App,
     ) -> Task<Result<lsp_types::CompletionResponse>> {
         let (server, params) = (self.server.clone(), position_params(&self.uri, text, offset));
+        let context = server_context(trigger, &self.triggers);
         cx.background_spawn(async move {
             let response = server.request::<request::Completion>(lsp_types::CompletionParams {
                 text_document_position: params,
                 work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
                 partial_result_params: lsp_types::PartialResultParams::default(),
-                context: Some(trigger),
+                context: Some(context),
             })?;
             Ok(response.unwrap_or(lsp_types::CompletionResponse::Array(Vec::new())))
         })
@@ -575,6 +576,25 @@ impl CompletionProvider for DocumentLsp {
     fn is_completion_trigger(&self, _offset: usize, new_text: &str, _: &mut App) -> bool {
         new_text.chars().any(|c| c.is_alphanumeric() || c == '_')
             || self.triggers.iter().any(|t| t == new_text)
+    }
+}
+
+/// The editor reports every typed word as a trigger character (`"ins"`); a server
+/// only expects its own trigger characters there, anything else is a plain request.
+fn server_context(
+    trigger: lsp_types::CompletionContext,
+    triggers: &[String],
+) -> lsp_types::CompletionContext {
+    let own_trigger = trigger
+        .trigger_character
+        .as_ref()
+        .is_some_and(|c| triggers.contains(c));
+    if trigger.trigger_kind != lsp_types::CompletionTriggerKind::TRIGGER_CHARACTER || own_trigger {
+        return trigger;
+    }
+    lsp_types::CompletionContext {
+        trigger_kind: lsp_types::CompletionTriggerKind::INVOKED,
+        trigger_character: None,
     }
 }
 
@@ -623,6 +643,20 @@ mod tests {
         );
         assert!(super::fix_commands("rust", pg).is_none());
         assert!(super::fix_commands("ruby", "segfault").is_none());
+    }
+
+    #[test]
+    fn only_server_trigger_characters_are_reported_as_triggers() {
+        use lsp::lsp_types::{CompletionContext, CompletionTriggerKind as Kind};
+        let typed = |text: &str| CompletionContext {
+            trigger_kind: Kind::TRIGGER_CHARACTER,
+            trigger_character: Some(text.into()),
+        };
+        let triggers = [".".to_string()];
+        let word = super::server_context(typed("ins"), &triggers);
+        assert_eq!((word.trigger_kind, word.trigger_character), (Kind::INVOKED, None));
+        let dot = super::server_context(typed("."), &triggers);
+        assert_eq!(dot.trigger_character.as_deref(), Some("."));
     }
 
     #[test]
