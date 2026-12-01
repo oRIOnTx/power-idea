@@ -45,6 +45,7 @@ mod file_clipboard;
 mod files;
 mod fs_watch;
 mod git;
+mod git_busy;
 mod git_log;
 mod git_panel;
 mod ignore_hints;

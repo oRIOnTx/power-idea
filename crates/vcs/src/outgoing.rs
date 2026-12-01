@@ -4,7 +4,7 @@
 use anyhow::{Result, bail};
 
 use super::history::parse_name_status;
-use super::{Commit, CommitFile, PushSummary, Repo};
+use super::{Commit, CommitFile, GitProgress, PushSummary, Repo};
 
 /// Hash of the empty tree: the base to diff a root commit against.
 const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbabb8a7";
@@ -98,6 +98,18 @@ impl Repo {
     /// Pushes `local` to `target`; a branch without an upstream gets this one. `force`
     /// overwrites the remote branch, but only if it is still where we last fetched it.
     pub fn push_to(&self, local: &str, target: &PushTarget, tags: bool, force: bool) -> Result<PushSummary> {
+        self.push_to_with_progress(local, target, tags, force, &|_| {})
+    }
+
+    /// [`Self::push_to`], reporting hook output and transfer progress as it happens.
+    pub fn push_to_with_progress(
+        &self,
+        local: &str,
+        target: &PushTarget,
+        tags: bool,
+        force: bool,
+        progress: &dyn Fn(GitProgress),
+    ) -> Result<PushSummary> {
         let commits = self
             .outgoing_to(local, &target.remote, &target.branch)?
             .commits
@@ -106,7 +118,8 @@ impl Repo {
             return Ok(PushSummary::UpToDate);
         }
         let refspec = format!("refs/heads/{local}:refs/heads/{}", target.branch);
-        let mut args = vec!["push"];
+        // Without a terminal git stays silent unless asked for progress.
+        let mut args = vec!["push", "--progress"];
         if self.branch_config(local, "remote").is_none() {
             args.push("--set-upstream");
         }
@@ -117,7 +130,7 @@ impl Repo {
             args.push("--force-with-lease");
         }
         args.extend([target.remote.as_str(), refspec.as_str()]);
-        self.run(&args)?;
+        self.run_with_progress(&args, progress)?;
         Ok(PushSummary::Pushed {
             commits,
             upstream: target.name(),

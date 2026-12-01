@@ -42,6 +42,9 @@ pub struct GitState {
     pub(super) message: Entity<TextareaState>,
     pub(super) amend: bool,
     pub(super) busy: Option<&'static str>,
+    /// When the running operation started and what it last printed (`git_busy`).
+    pub(super) busy_since: Option<Instant>,
+    pub(super) progress: std::sync::Arc<std::sync::Mutex<vcs::GitProgress>>,
     /// Merge / rebase / cherry-pick / revert stopped on conflicts.
     pub operation: Option<Operation>,
     /// Collapsed change groups in the Commit panel.
@@ -151,6 +154,8 @@ impl Workspace {
             message,
             amend: false,
             busy: None,
+            busy_since: None,
+            progress: std::sync::Arc::default(),
             operation: None,
             collapsed: HashSet::new(),
             _subscription: subscription,
@@ -238,13 +243,19 @@ impl Workspace {
             return;
         }
         git.busy = Some(label);
+        git.busy_since = Some(Instant::now());
+        *git.progress
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = vcs::GitProgress::default();
         let repo = git.repo.clone();
+        self.tick_git_busy(cx);
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
             let result = cx.background_spawn(async move { op(repo) }).await;
             this.update_in(cx, |ws, window, cx| {
                 if let Some(git) = ws.git.as_mut() {
                     git.busy = None;
+                    git.busy_since = None;
                 }
                 match result {
                     Ok(value) => on_success(ws, value, window, cx),

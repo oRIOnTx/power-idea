@@ -10,6 +10,7 @@ mod history;
 mod ignore_hints;
 mod lookup;
 mod outgoing;
+mod progress;
 mod recent;
 mod sync;
 #[cfg(test)]
@@ -30,6 +31,7 @@ pub use history::{
 pub use ignore_hints::{IgnoreHint, append_ignore_rule, ignore_hints};
 pub use lookup::StatusLookup;
 pub use outgoing::{Outgoing, PushTarget};
+pub use progress::GitProgress;
 pub use sync::{DiffStat, FetchSummary, PullSummary, PushSummary};
 
 #[derive(Debug, Clone)]

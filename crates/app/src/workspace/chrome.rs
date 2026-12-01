@@ -194,7 +194,8 @@ impl Workspace {
             .min_w_0()
             .gap_3()
             .child(self.render_breadcrumbs(cx))
-            .children(self.render_index_progress());
+            .children(self.render_index_progress())
+            .children(self.render_git_busy(cx));
         let right = self.active().map(|tab| {
             let pos = tab.state.read(cx).cursor_position();
             h_flex()

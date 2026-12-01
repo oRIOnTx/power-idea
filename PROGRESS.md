@@ -75,6 +75,9 @@ is in the working tree only.
       visible folders; status bar shows "Indexing… N files" with a bar estimated from the previous index;
       git status lookups per tree row are O(1) (`vcs::StatusLookup`), `git status` backs off when slow
       (10× its duration, 3–30 s), change groups draw at most 300 rows
+- [x] Git progress: while a git operation runs, the status bar shows its label, elapsed seconds and the last line
+      git or a hook printed (`vcs::GitProgress`, stderr streamed with `--progress`), with a bar for
+      `Writing objects: N%`; a push also announces itself in a notification right away
 - [x] .gitignore hints: untracked folders with ≥1000 files or a known cache/dependency name (`vcs::ignore_hints`)
       are offered once per window as a notification and as a banner in the Commit tool window;
       one click appends `/dir/` to the repo's `.gitignore`

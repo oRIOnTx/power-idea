@@ -84,9 +84,17 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let Some(git) = self.git.as_ref() else { return };
+        let progress = crate::workspace::git_busy::progress_sink(&git.progress);
+        // Hooks can keep a push silent for a while; say right away that it started.
+        let text = format!(
+            "Pushing {local} to {}… pre-push hooks may take a moment",
+            target.name()
+        );
+        window.push_notification(Notification::info(text).title("Push"), cx);
         self.run_git(
             if force { "Force Push" } else { "Push" },
-            move |repo| repo.push_to(&local, &target, tags, force),
+            move |repo| repo.push_to_with_progress(&local, &target, tags, force, &progress),
             |_, summary, window, cx| {
                 window.push_notification(Notification::success(summary.message()).title("Push"), cx);
             },
