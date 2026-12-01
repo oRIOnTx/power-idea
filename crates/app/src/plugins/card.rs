@@ -44,6 +44,9 @@ pub(super) fn card(
     let hover_border = theme.primary.opacity(0.7);
     v_flex()
         .id(SharedString::from(format!("{prefix}-{}", entry.id)))
+        // Grid cells grow to their content otherwise; long text must wrap inside the card.
+        .min_w_0()
+        .overflow_hidden()
         .gap_2()
         .p_4()
         .rounded_lg()
@@ -196,8 +199,11 @@ fn review_warning(cx: &App) -> Div {
         .bg(theme.warning.opacity(0.08))
         .text_xs()
         .text_color(theme.warning)
-        .child(lucide("triangle-alert").xsmall().mt_0p5())
-        .child("Not written by Anthropic. Plugins can run hooks and MCP servers with your permissions; review before installing.")
+        .child(lucide("triangle-alert").xsmall().flex_none().mt_0p5())
+        // Without a flexible, shrinkable box the text keeps one line and runs past the card.
+        .child(div().flex_1().min_w_0().child(
+            "Not written by Anthropic. Plugins can run hooks and MCP servers with your permissions; review before installing.",
+        ))
 }
 
 fn actions(
