@@ -167,6 +167,31 @@ mod tests {
             settings["sandbox"]["allowUnsandboxedCommands"],
             Value::Bool(false)
         );
+        assert_eq!(settings["sandbox"]["excludedCommands"][0], "docker");
+        let rules = |key: &str| -> Vec<String> {
+            settings["permissions"][key]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|r| r.as_str().unwrap().to_owned())
+                .collect()
+        };
+        let (allow, ask) = (rules("allow"), rules("ask"));
+        for rule in &allow {
+            assert_eq!(
+                super::super::settings::classify_allow(rule),
+                None,
+                "the template's own rule trips the check: {rule}"
+            );
+            assert!(!ask.contains(rule), "{rule} is both allowed and asked");
+        }
+        for risky in [
+            "Bash(docker run:*)",
+            "Bash(docker compose down:*)",
+            "Bash(docker system prune:*)",
+        ] {
+            assert!(ask.contains(&risky.to_owned()), "{risky}");
+        }
     }
 
     #[test]

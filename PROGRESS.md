@@ -331,7 +331,10 @@ is in the working tree only.
       `~/.claude`: hardened settings merged into `settings.json` (lists gain entries, key order kept, backup
       `settings.json.power-idea.bak`, invalid JSON left alone) and the security rules appended to `CLAUDE.md` once
       (marker comment). Templates are built in (`crates/claude_integration/templates/`) and overridable by
-      `<config>/claude/security-rules.md` / `security-settings.json` (Edit … template buttons create them). After a fix the
+      `<config>/claude/security-rules.md` / `security-settings.json` (Edit … template buttons create them). The settings
+      template runs `docker` outside the sandbox (`excludedCommands`, it needs the daemon socket), allows routine docker
+      commands (`ps`, `logs`, `start/stop`, `pull`, `compose ps/logs/build/…`) and asks for risky ones (`run`, `exec`, `cp`,
+      `build`, `inspect`, `rm`, prune, `compose up/down/config/exec`, …); the allow-rule check knows the same safe set. After a fix the
       notification lists every change (`sandbox.enabled: false → true`, `permissions.deny + …`), the backup, and the
       warnings a re-check still reports (set in project files or needing a manual edit) — one notification that
       replaces the check's own, so "up to date" and a warning never show side by side. Repair JSON (comments, trailing commas, BOM;

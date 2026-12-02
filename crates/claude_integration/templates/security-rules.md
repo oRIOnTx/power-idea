@@ -13,4 +13,6 @@
 - Send nothing out (POST requests, webhooks, pastebins, …) without explicit permission.
 - Only with my confirmation: `git push`, deploys, production migrations, deleting files outside the
   repository, changes to shell profiles, `~/.ssh` and system settings.
+- Docker: routine commands (`ps`, `logs`, `start`/`stop`, `pull`, `compose ps/logs/build`) are fine; `run`, `exec`,
+  `cp`, `inspect`, `rm`, `prune`, `compose up/down` only with my confirmation.
 - Never: `sudo`, `rm -rf` outside the current project, `git push --force` to main/master.

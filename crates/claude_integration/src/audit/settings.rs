@@ -313,8 +313,67 @@ fn classify_command(spec: &str) -> Option<Severity> {
         return Some(Severity::Critical);
     }
     let words: Vec<&str> = prefix.split_whitespace().collect();
+    if program == "docker" && is_safe_docker(words.get(1..).unwrap_or_default()) {
+        return None;
+    }
     let git_write = words.first() == Some(&"git") && matches!(words.get(1), Some(&"push") | None);
     (RISKY.contains(&program) || git_write).then_some(Severity::Warning)
+}
+
+/// Docker subcommands that neither reach the host file system nor print secrets nor delete data
+/// (`run`, `exec`, `cp`, `build -o`, `inspect`, `compose up/config`, `rm`, `prune` all can).
+const SAFE_DOCKER: &[&str] = &[
+    "ps",
+    "images",
+    "logs",
+    "version",
+    "info",
+    "top",
+    "port",
+    "diff",
+    "history",
+    "stats --no-stream",
+    "start",
+    "stop",
+    "restart",
+    "pull",
+    "tag",
+    "container ls",
+    "container ps",
+    "container logs",
+    "container top",
+    "container port",
+    "container start",
+    "container stop",
+    "container restart",
+    "image ls",
+    "image history",
+    "image pull",
+    "network ls",
+    "volume ls",
+    "context ls",
+    "context show",
+    "system df",
+    "compose ps",
+    "compose ls",
+    "compose logs",
+    "compose images",
+    "compose top",
+    "compose port",
+    "compose version",
+    "compose build",
+    "compose pull",
+    "compose start",
+    "compose stop",
+    "compose restart",
+];
+
+/// Whether `args` (the words after `docker`) begin with a safe subcommand.
+fn is_safe_docker(args: &[&str]) -> bool {
+    SAFE_DOCKER.iter().any(|safe| {
+        let safe: Vec<&str> = safe.split_whitespace().collect();
+        args.get(..safe.len()) == Some(&safe[..])
+    })
 }
 
 fn environment(layer: &Layer) -> Vec<Finding> {
@@ -500,6 +559,10 @@ mod tests {
             "Bash(curl *)",
             "Bash(git push:*)",
             "Bash(rm -rf:*)",
+            "Bash(docker:*)",
+            "Bash(docker compose:*)",
+            "Bash(docker run:*)",
+            "Bash(docker stats:*)",
             "Edit(//**)",
         ] {
             assert_eq!(classify_allow(rule), Some(Severity::Warning), "{rule}");
@@ -508,6 +571,9 @@ mod tests {
             "Bash(cargo test:*)",
             "Bash(git status)",
             "Bash(git log:*)",
+            "Bash(docker ps:*)",
+            "Bash(docker compose logs:*)",
+            "Bash(docker stats --no-stream:*)",
             "Read(./src/**)",
             "WebSearch",
         ] {
