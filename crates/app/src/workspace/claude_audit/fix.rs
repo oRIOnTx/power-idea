@@ -91,10 +91,11 @@ impl Workspace {
             project: Some(self.root.clone()),
             trust_file: trust_file(),
         };
+        let shown = self.shown_items(fix, &files);
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_spawn(async move {
-                    let applied = apply(fix, &files, &home, &ide_dir.root);
+                    let applied = apply(fix, &files, &shown, &home, &ide_dir.root);
                     (applied, audit::run(&sources))
                 })
                 .await;
@@ -115,6 +116,22 @@ impl Workspace {
             .ok();
         })
         .detach();
+    }
+}
+
+impl Workspace {
+    /// The items each file's finding showed for `fix`, in `files` order: what the user reviewed.
+    fn shown_items(&self, fix: Fix, files: &[PathBuf]) -> Vec<Vec<String>> {
+        files
+            .iter()
+            .map(|file| {
+                self.claude_findings
+                    .iter()
+                    .filter(|f| f.fix == Some(fix) && &f.file == file)
+                    .flat_map(|f| f.items.iter().map(|item| item.text.clone()))
+                    .collect()
+            })
+            .collect()
     }
 }
 
@@ -211,8 +228,8 @@ fn fix_body(
         .into_any_element()
 }
 
-/// Runs off the UI thread.
-fn apply(fix: Fix, files: &[PathBuf], home: &Path, ide_dir: &Path) -> Result<Applied> {
+/// Runs off the UI thread. `shown`: the items the user saw for each of `files`.
+fn apply(fix: Fix, files: &[PathBuf], shown: &[Vec<String>], home: &Path, ide_dir: &Path) -> Result<Applied> {
     use claude_integration::home as user_files;
     match fix {
         Fix::AddRules => {
@@ -246,8 +263,8 @@ fn apply(fix: Fix, files: &[PathBuf], home: &Path, ide_dir: &Path) -> Result<App
         Fix::TrustCommands => {
             let list = ide_dir.join(trust::TRUST_FILE);
             let mut changes = Vec::new();
-            for path in files {
-                let commands = trust::trust(&list, path)?;
+            for (path, shown) in files.iter().zip(shown) {
+                let commands = trust::trust(&list, path, shown)?;
                 changes.push(format!(
                     "Trusted {} command(s) of {}; you are told again when they change",
                     commands.len(),

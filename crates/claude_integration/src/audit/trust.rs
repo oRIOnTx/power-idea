@@ -37,14 +37,24 @@ pub(super) fn is_trusted(trusted: &Trusted, settings: &Path, commands: &[&str]) 
     known == current
 }
 
-/// Records the commands `settings` runs now as trusted; returns them.
-pub fn trust(trust_file: &Path, settings: &Path) -> Result<Vec<String>> {
+/// Records `shown` (the commands the user reviewed) as trusted for `settings`. Fails when the file
+/// runs other commands now, so a change made after the check is never trusted unseen.
+pub fn trust(trust_file: &Path, settings: &Path, shown: &[String]) -> Result<Vec<String>> {
     let text = fs::read_to_string(settings).with_context(|| format!("reading {}", settings.display()))?;
     let value: Value = serde_json::from_str(&text)
         .with_context(|| format!("{} is not valid JSON; repair it first", settings.display()))?;
     let commands: Vec<String> = run_commands(&value).into_iter().map(String::from).collect();
     if commands.is_empty() {
         bail!("{} runs no commands", settings.display());
+    }
+    let (mut current, mut reviewed) = (commands.clone(), shown.to_vec());
+    current.sort_unstable();
+    reviewed.sort_unstable();
+    if current != reviewed {
+        bail!(
+            "{} changed since the check; check again and review its commands",
+            settings.display()
+        );
     }
     let mut trusted = load(Some(trust_file));
     trusted.insert(settings.to_string_lossy().into_owned(), commands.clone());
@@ -70,14 +80,20 @@ mod tests {
             r#"{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"a"},{"type":"command","command":"b"}]}]}}"#,
         )
         .unwrap();
-        assert_eq!(trust(&list, &settings).unwrap(), ["a", "b"]);
+        let shown = |c: &[&str]| c.iter().map(ToString::to_string).collect::<Vec<_>>();
+        assert!(
+            trust(&list, &settings, &shown(&["a"])).is_err(),
+            "a command added after the check is not trusted unseen"
+        );
+        assert!(load(Some(&list)).is_empty());
+        assert_eq!(trust(&list, &settings, &shown(&["b", "a"])).unwrap(), ["a", "b"]);
         let trusted = load(Some(&list));
         assert!(is_trusted(&trusted, &settings, &["b", "a"]));
         assert!(!is_trusted(&trusted, &settings, &["a", "b", "c"]));
         assert!(!is_trusted(&trusted, &PathBuf::from("other.json"), &["a", "b"]));
 
         fs::write(&settings, "{}").unwrap();
-        assert!(trust(&list, &settings).is_err(), "nothing to trust");
+        assert!(trust(&list, &settings, &[]).is_err(), "nothing to trust");
         let _ = fs::remove_dir_all(&dir);
     }
 }
