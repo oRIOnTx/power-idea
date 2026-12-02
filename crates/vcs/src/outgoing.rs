@@ -35,6 +35,8 @@ pub struct Outgoing {
     pub commits: Vec<Commit>,
     /// Everything the commits change, taken together.
     pub files: Vec<CommitFile>,
+    /// The `git diff` range `files` was listed from, to show one file's combined change.
+    pub range: Option<String>,
     /// Commits on the target the local branch lacks: the push would be rejected.
     pub behind: u32,
     /// Every remote, to push somewhere else.
@@ -63,36 +65,56 @@ impl Repo {
                 target: None,
                 commits: self.commits(&[branch])?,
                 files: Vec::new(),
+                range: None,
                 behind: 0,
                 remotes,
             });
         };
         let remote_ref = format!("refs/remotes/{}", target.name());
-        let (commits, files, behind) = if target.new_branch {
+        let (commits, range, behind) = if target.new_branch {
             let commits = self.commits(&[branch, "--not", "--remotes"])?;
-            let files = match commits.last() {
-                Some(oldest) => self.changed_files(&self.parent_or_empty(&oldest.hash), branch)?,
-                None => Vec::new(),
-            };
-            (commits, files, 0)
+            let range = commits
+                .last()
+                .map(|oldest| format!("{}..{branch}", self.parent_or_empty(&oldest.hash)));
+            (commits, range, 0)
         } else {
-            let range = format!("{remote_ref}..{branch}");
-            let files = self.run(&["diff", "--name-status", "-M", &format!("{remote_ref}...{branch}")])?;
             let behind = self
                 .run(&["rev-list", "--count", &format!("{branch}..{remote_ref}")])?
                 .trim()
                 .parse()
                 .unwrap_or(0);
-            (self.commits(&[&range])?, parse_name_status(&files), behind)
+            let commits = self.commits(&[&format!("{remote_ref}..{branch}")])?;
+            (commits, Some(format!("{remote_ref}...{branch}")), behind)
+        };
+        let files = match &range {
+            Some(range) => parse_name_status(&self.run(&["diff", "--name-status", "-M", range])?),
+            None => Vec::new(),
         };
         Ok(Outgoing {
             local: branch.into(),
             target: Some(target),
             commits,
             files,
+            range,
             behind,
             remotes,
         })
+    }
+
+    /// Patch of `file` over the whole outgoing `range` (all commits together).
+    pub fn range_file_diff(&self, range: &str, file: &CommitFile) -> Result<String> {
+        let mut args = vec![
+            "diff",
+            "--no-color",
+            "--no-ext-diff",
+            "-M",
+            range,
+            "--",
+            &file.path,
+        ];
+        // A rename is only detected when both of its paths are in the pathspec.
+        args.extend(file.orig_path.as_deref());
+        self.run(&args)
     }
 
     /// Pushes `local` to `target`; a branch without an upstream gets this one. `force`
@@ -200,16 +222,6 @@ impl Repo {
             EMPTY_TREE.into()
         }
     }
-
-    fn changed_files(&self, from: &str, to: &str) -> Result<Vec<CommitFile>> {
-        Ok(parse_name_status(&self.run(&[
-            "diff",
-            "--name-status",
-            "-M",
-            from,
-            to,
-        ])?))
-    }
 }
 
 #[cfg(test)]
@@ -241,6 +253,10 @@ mod tests {
         assert_eq!(paths(&outgoing), ["a.txt", "dir/b.txt"]);
         assert_eq!(outgoing.behind, 0);
 
+        let range = outgoing.range.as_deref().unwrap();
+        let patch = local.0.range_file_diff(range, &outgoing.files[0]).unwrap();
+        assert!(patch.contains("+++ b/a.txt") && patch.contains("+2"), "{patch}");
+
         remote.commit_file("c.txt", "c\n", "from remote");
         local.git(&["fetch", "-q"]);
         assert_eq!(local.0.outgoing("main").unwrap().behind, 1);
@@ -261,6 +277,11 @@ mod tests {
             (subjects(&outgoing), paths(&outgoing)),
             (vec!["feature work"], vec!["d.txt"])
         );
+        let patch = local
+            .0
+            .range_file_diff(outgoing.range.as_deref().unwrap(), &outgoing.files[0])
+            .unwrap();
+        assert!(patch.contains("+d"), "{patch}");
 
         assert_eq!(
             local.0.push_to("feature", &target, false, false).unwrap(),

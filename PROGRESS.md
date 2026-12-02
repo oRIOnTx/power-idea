@@ -224,6 +224,8 @@ is in the working tree only.
       Branch…" picks the upstream from the remote branches or removes it
 - [x] Push dialog: the remote is a menu when there are several, the remote branch name is editable (click it;
       the commits and files reload for the new target); Push ▾ Force Push… (`--force-with-lease`, asks first)
+- [x] Push dialog: double-click a file to see its change side by side in a dialog on top of the Push
+      dialog — in the selected commit, or over all outgoing commits for the branch row (`Repo::range_file_diff`)
 - [x] Word completion in every language: identifiers from the file (nearest to the caret first) and from
       other open files (most used first), listed under the language server's items without duplicates, or
       alone without a server; from 2 typed characters, prose (Markdown, text) only on ⌃Space (Basic

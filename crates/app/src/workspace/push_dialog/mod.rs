@@ -1,6 +1,7 @@
 //! Push dialog (⌘⇧K), as in JetBrains: before anything leaves the machine it shows where
 //! it goes (remote, URL, branch) and what goes there (commits and the files they touch).
 
+mod diff;
 mod files;
 mod push;
 mod tree;

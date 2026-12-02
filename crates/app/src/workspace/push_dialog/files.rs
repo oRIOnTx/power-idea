@@ -1,5 +1,6 @@
 //! The Push dialog's right side: the files the selection changes, as a folded tree.
 
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -76,7 +77,17 @@ impl PushDialog {
                         };
                         let name = tree::file_name(&file.path);
                         let kind = file.kind();
+                        let clicked = file.clone();
                         base.pl(px(8. + INDENT * depth as f32 + 14.))
+                            .cursor_pointer()
+                            .tooltip(|window, cx| {
+                                Tooltip::new("Double-click to show the diff").build(window, cx)
+                            })
+                            .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                                if event.click_count() >= 2 {
+                                    this.show_file_diff(clicked.clone(), window, cx);
+                                }
+                            }))
                             .child(file_icons::icon_for_file(name, cx).small())
                             .child(
                                 div()
