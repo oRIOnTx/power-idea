@@ -14,7 +14,6 @@
       "Bash(docker start:*)",
       "Bash(docker stop:*)",
       "Bash(docker restart:*)",
-      "Bash(docker pull:*)",
       "Bash(docker tag:*)",
       "Bash(docker container ls:*)",
       "Bash(docker container ps:*)",
@@ -26,7 +25,6 @@
       "Bash(docker container restart:*)",
       "Bash(docker image ls:*)",
       "Bash(docker image history:*)",
-      "Bash(docker image pull:*)",
       "Bash(docker network ls:*)",
       "Bash(docker volume ls:*)",
       "Bash(docker context ls:*)",
@@ -39,8 +37,6 @@
       "Bash(docker compose top:*)",
       "Bash(docker compose port:*)",
       "Bash(docker compose version:*)",
-      "Bash(docker compose build:*)",
-      "Bash(docker compose pull:*)",
       "Bash(docker compose start:*)",
       "Bash(docker compose stop:*)",
       "Bash(docker compose restart:*)"
@@ -106,7 +102,11 @@
       "Bash(docker compose cp:*)",
       "Bash(docker compose push:*)",
       "Bash(docker compose config:*)",
-      "Bash(docker compose watch:*)"
+      "Bash(docker compose watch:*)",
+      "Bash(docker pull:*)",
+      "Bash(docker image pull:*)",
+      "Bash(docker compose build:*)",
+      "Bash(docker compose pull:*)"
     ],
     "disableBypassPermissionsMode": "disable"
   },

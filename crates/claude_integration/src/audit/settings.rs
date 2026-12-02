@@ -321,7 +321,8 @@ fn classify_command(spec: &str) -> Option<Severity> {
 }
 
 /// Docker subcommands that neither reach the host file system nor print secrets nor delete data
-/// (`run`, `exec`, `cp`, `build -o`, `inspect`, `compose up/config`, `rm`, `prune` all can).
+/// (`run`, `exec`, `cp`, `build`, `inspect`, `compose up/config`, `rm`, `prune` all can). `pull` is out too:
+/// the image name reaches any registry, a channel past the sandbox's network proxy.
 const SAFE_DOCKER: &[&str] = &[
     "ps",
     "images",
@@ -336,7 +337,6 @@ const SAFE_DOCKER: &[&str] = &[
     "start",
     "stop",
     "restart",
-    "pull",
     "tag",
     "container ls",
     "container ps",
@@ -348,7 +348,6 @@ const SAFE_DOCKER: &[&str] = &[
     "container restart",
     "image ls",
     "image history",
-    "image pull",
     "network ls",
     "volume ls",
     "context ls",
@@ -361,8 +360,6 @@ const SAFE_DOCKER: &[&str] = &[
     "compose top",
     "compose port",
     "compose version",
-    "compose build",
-    "compose pull",
     "compose start",
     "compose stop",
     "compose restart",
@@ -563,6 +560,8 @@ mod tests {
             "Bash(docker compose:*)",
             "Bash(docker run:*)",
             "Bash(docker stats:*)",
+            "Bash(docker compose build:*)",
+            "Bash(docker pull:*)",
             "Edit(//**)",
         ] {
             assert_eq!(classify_allow(rule), Some(Severity::Warning), "{rule}");
