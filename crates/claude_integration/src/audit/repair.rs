@@ -1,5 +1,6 @@
 //! Fixes for one settings file, in any scope: repairing JSON that Claude Code's own parser would
-//! reject, and turning off the dangerous switches a file sets. Both keep a backup first.
+//! reject, turning off the dangerous switches a file sets and removing risky allow rules. All keep a
+//! backup first.
 
 use std::fs;
 use std::path::Path;
@@ -8,6 +9,7 @@ use anyhow::{Context as _, Result, bail};
 use serde_json::Value;
 
 use super::fix::write_atomic;
+use super::settings::classify_allow;
 
 /// JSON with comments, trailing commas and a byte-order mark removed, and what was removed.
 #[derive(Debug, PartialEq, Eq)]
@@ -156,6 +158,44 @@ fn secure(value: &mut Value) -> Vec<String> {
     changes
 }
 
+/// Removes the `permissions.allow` rules the check reports (any command, root, interpreters,
+/// network, deletion, push), copying the original to `backup`. Returns one line per removed rule.
+pub fn remove_risky_rules(path: &Path, backup: &Path) -> Result<Vec<String>> {
+    let text = fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+    let mut value: Value = serde_json::from_str(&text)
+        .with_context(|| format!("{} is not valid JSON; repair it first", path.display()))?;
+    let changes = remove_risky(&mut value);
+    if changes.is_empty() {
+        return Ok(changes);
+    }
+    save_backup(backup, &text)?;
+    let text = serde_json::to_string_pretty(&value).context("serializing settings")? + "\n";
+    write_atomic(path, &text)?;
+    Ok(changes)
+}
+
+/// The edits `remove_risky_rules` makes, on a parsed file.
+fn remove_risky(value: &mut Value) -> Vec<String> {
+    let Some(allow) = value
+        .pointer_mut("/permissions/allow")
+        .and_then(Value::as_array_mut)
+    else {
+        return Vec::new();
+    };
+    let mut changes = Vec::new();
+    allow.retain(|rule| {
+        let risky = rule.as_str().is_some_and(|r| classify_allow(r).is_some());
+        if risky {
+            changes.push(format!(
+                "Removed allow rule {}",
+                rule.as_str().unwrap_or_default()
+            ));
+        }
+        !risky
+    });
+    changes
+}
+
 fn save_backup(backup: &Path, text: &str) -> Result<()> {
     if let Some(dir) = backup.parent() {
         fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
@@ -236,5 +276,25 @@ mod tests {
         assert_eq!(value["enableAllProjectMcpServers"], false);
         assert_eq!(value["model"], "opus");
         assert!(secure(&mut value).is_empty(), "a second run changes nothing");
+    }
+
+    #[test]
+    fn remove_risky_keeps_narrow_rules() {
+        let mut value: Value = serde_json::from_str(
+            r#"{"permissions":{"allow":["Bash(cargo test:*)","Bash(python3 -c 'x' *)","Bash(*)","WebSearch"]}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            remove_risky(&mut value),
+            [
+                "Removed allow rule Bash(python3 -c 'x' *)",
+                "Removed allow rule Bash(*)"
+            ]
+        );
+        assert_eq!(
+            value["permissions"]["allow"],
+            serde_json::json!(["Bash(cargo test:*)", "WebSearch"])
+        );
+        assert!(remove_risky(&mut value).is_empty());
     }
 }

@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use claude_integration::audit::{Finding, Fix, Severity, fix};
+use claude_integration::audit::{Finding, Fix, Item, Severity, fix};
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::setting::{SettingGroup, SettingItem};
@@ -136,7 +136,14 @@ fn row(ix: usize, finding: &Finding, workspace: &WeakEntity<Workspace>, cx: &App
                     "{} — {}",
                     finding.detail,
                     tilde(&finding.file)
-                ))),
+                )))
+                .children(
+                    finding
+                        .items
+                        .iter()
+                        .enumerate()
+                        .map(|(item_ix, item)| item_row((ix, item_ix), item, finding, workspace, cx)),
+                ),
         )
         .children(fix_button)
         .child(
@@ -147,13 +154,65 @@ fn row(ix: usize, finding: &Finding, workspace: &WeakEntity<Workspace>, cx: &App
         .into_any_element()
 }
 
+/// One rule or command of a finding, with its line; a click opens the file there.
+fn item_row(
+    id: (usize, usize),
+    item: &Item,
+    finding: &Finding,
+    workspace: &WeakEntity<Workspace>,
+    cx: &App,
+) -> AnyElement {
+    let theme = cx.theme();
+    let (workspace, path, line) = (workspace.clone(), finding.file.clone(), item.line);
+    let id = ElementId::Name(format!("audit-item-{}-{}", id.0, id.1).into());
+    h_flex()
+        .id(id)
+        .mt_1()
+        .px_2()
+        .py_0p5()
+        .gap_2()
+        .rounded_sm()
+        .bg(theme.secondary)
+        .cursor_pointer()
+        .hover(|s| s.bg(theme.list_hover))
+        .on_click(move |_, window, cx| open_at(&workspace, &path, line, window, cx))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .text_xs()
+                .font_family(theme.mono_font_family.clone())
+                .child(item.text.clone()),
+        )
+        .children(line.map(|line| {
+            div()
+                .flex_none()
+                .text_xs()
+                .text_color(theme.muted_foreground)
+                .child(format!("line {}", line + 1))
+        }))
+        .into_any_element()
+}
+
 fn open(workspace: &WeakEntity<Workspace>, path: &Path, window: &mut Window, cx: &mut App) {
+    open_at(workspace, path, None, window, cx);
+}
+
+/// Opens `path`, at the zero-based `line` when there is one.
+fn open_at(
+    workspace: &WeakEntity<Workspace>,
+    path: &Path,
+    line: Option<usize>,
+    window: &mut Window,
+    cx: &mut App,
+) {
     if !path.exists() {
         let note = Notification::info(format!("{} does not exist yet.", tilde(path)));
         return window.push_notification(note, cx);
     }
+    let position = line.map(|line| (line, 0));
     workspace
-        .update(cx, |ws, cx| ws.open_path(path, None, window, cx))
+        .update(cx, |ws, cx| ws.open_path(path, position, window, cx))
         .ok();
 }
 

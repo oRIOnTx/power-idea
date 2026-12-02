@@ -38,6 +38,7 @@ impl Workspace {
         let sources = Sources {
             claude_home,
             project: Some(self.root.clone()),
+            trust_file: trust_file(),
         };
         cx.spawn(async move |this, cx| {
             let findings = cx.background_spawn(async move { audit::run(&sources) }).await;
@@ -131,6 +132,7 @@ fn notice_body(
         ("audit-rules", Fix::AddRules),
         ("audit-repair", Fix::RepairJson),
         ("audit-secure", Fix::SecureFile),
+        ("audit-remove-rules", Fix::RemoveRules),
     ] {
         if has(fix) {
             buttons = buttons.child(fix_button(id, fix, workspace));
@@ -168,6 +170,11 @@ fn notice_body(
                 .child("Every file is backed up first; project files are changed only after you confirm."),
         )
         .into_any_element()
+}
+
+/// The list of reviewed hook commands in the IDE's Claude folder.
+fn trust_file() -> Option<std::path::PathBuf> {
+    crate::claude::claude_dir().map(|dir| dir.root.join(audit::trust::TRUST_FILE))
 }
 
 /// Opens Settings → Claude Code → Security check.
@@ -212,6 +219,7 @@ mod tests {
             file: Path::new("/u/.claude/settings.json").to_path_buf(),
             title: title.into(),
             detail: String::new(),
+            items: Vec::new(),
             fix: None,
         }
     }

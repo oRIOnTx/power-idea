@@ -338,6 +338,10 @@ is in the working tree only.
       otherwise the error's line) and Secure (sandbox on, `bypassPermissions` / `skipDangerousModePermissionPrompt`
       removed, `enableAllProjectMcpServers` off) fix the finding's own file in any scope (`audit::repair`); project
       files ask first and back up to `<config>/claude/backups/`. Check again reports what was resolved / is new
+      Findings list the rules / commands behind them (`Finding::items`), one per line with its line number; a click
+      opens the file there. Remove rules drops the risky `permissions.allow` rules from that file (backup first);
+      Trust records a project's hook commands as reviewed (`<config>/claude/trusted-commands.json`, `audit::trust`)
+      and hides that finding until the commands change.
 - [x] **Versioning from git** (spec `docs/backlog/versioning-and-changelogs.md`): `scripts/version.sh` (annotated
       `v*` tag → version, commit count → build, `X.Y.Z (N)` on a tag / `X.Y.Z-dev.N+sha[.dirty]` after it,
       `APP_VERSION`/`APP_BUILD` without git) feeds `build.rs`, the bundle's Info.plist and the Welcome / About

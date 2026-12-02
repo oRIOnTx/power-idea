@@ -7,6 +7,7 @@ mod text;
 
 pub mod fix;
 pub mod repair;
+pub mod trust;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -25,7 +26,8 @@ pub enum Severity {
 }
 
 /// What a button can do about a finding, on request. `AddRules` and `HardenSettings` write the
-/// user's `~/.claude`; `RepairJson` and `SecureFile` write the finding's own file.
+/// user's `~/.claude`; `RepairJson`, `SecureFile` and `RemoveRules` write the finding's own file;
+/// `TrustCommands` writes only the IDE's trust list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Fix {
     /// Append the security rules template to `~/.claude/CLAUDE.md`.
@@ -36,6 +38,18 @@ pub enum Fix {
     RepairJson,
     /// Turn the sandbox on and the bypass switches off in the finding's file (any scope).
     SecureFile,
+    /// Remove the risky `permissions.allow` rules from the finding's file (any scope).
+    RemoveRules,
+    /// Remember the finding file's hook commands as reviewed, until they change.
+    TrustCommands,
+}
+
+/// One rule or command a finding is about, and where it is in the file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Item {
+    pub text: String,
+    /// Zero-based line in the finding's file; `None` when the text was not found verbatim.
+    pub line: Option<usize>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,6 +59,8 @@ pub struct Finding {
     pub file: PathBuf,
     pub title: String,
     pub detail: String,
+    /// The rules or commands behind the finding, listed one per line.
+    pub items: Vec<Item>,
     pub fix: Option<Fix>,
 }
 
@@ -55,12 +71,18 @@ impl Finding {
             file: file.to_path_buf(),
             title: title.into(),
             detail: detail.into(),
+            items: Vec::new(),
             fix: None,
         }
     }
 
     fn fix(mut self, fix: Fix) -> Self {
         self.fix = Some(fix);
+        self
+    }
+
+    fn items(mut self, items: Vec<Item>) -> Self {
+        self.items = items;
         self
     }
 }
@@ -71,6 +93,8 @@ pub struct Sources {
     /// `~/.claude` (or `CLAUDE_CONFIG_DIR`).
     pub claude_home: PathBuf,
     pub project: Option<PathBuf>,
+    /// The trust list of reviewed hook commands (`trust::TRUST_FILE` in the IDE's Claude folder).
+    pub trust_file: Option<PathBuf>,
 }
 
 /// Reads every file and returns the findings, most severe first.
@@ -89,7 +113,8 @@ pub fn run(sources: &Sources) -> Vec<Finding> {
         findings.append(&mut layer.findings);
     }
     let parsed: Vec<settings::Layer> = layers.into_iter().filter_map(|l| l.layer).collect();
-    findings.extend(settings::check(&parsed, &home.join("settings.json")));
+    let trusted = trust::load(sources.trust_file.as_deref());
+    findings.extend(settings::check(&parsed, &home.join("settings.json"), &trusted));
 
     let global_rules = home.join("CLAUDE.md");
     findings.extend(text::check_global_rules(
@@ -135,6 +160,7 @@ fn load_settings(scope: Scope, path: &Path) -> Loaded {
                 scope,
                 path: path.to_path_buf(),
                 value,
+                text: content,
             }),
             findings: Vec::new(),
         },
@@ -177,6 +203,7 @@ mod tests {
         let findings = run(&Sources {
             claude_home: home.clone(),
             project: None,
+            trust_file: None,
         });
         assert!(findings.iter().any(|f| f.fix == Some(Fix::HardenSettings)));
         assert!(findings.iter().any(|f| f.fix == Some(Fix::AddRules)));
@@ -192,6 +219,7 @@ mod tests {
         let findings = run(&Sources {
             claude_home: home.clone(),
             project: None,
+            trust_file: None,
         });
         assert_eq!(notable(&findings).count(), 0, "{findings:#?}");
         let _ = fs::remove_dir_all(&home);
@@ -211,6 +239,7 @@ mod tests {
         let findings = run(&Sources {
             claude_home: home.clone(),
             project: Some(root.clone()),
+            trust_file: None,
         });
         let titles: Vec<&str> = findings.iter().map(|f| f.title.as_str()).collect();
         assert_eq!(findings[0].severity, Severity::Critical, "{titles:?}");

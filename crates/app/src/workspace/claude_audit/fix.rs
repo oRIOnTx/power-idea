@@ -3,12 +3,12 @@
 
 use std::path::{Path, PathBuf};
 
-use claude_integration::audit::{self, Fix, Sources, fix, repair};
+use claude_integration::audit::{self, Fix, Sources, fix, repair, trust};
 use gpui_kit::component::notification::{Notification, NotificationType};
 use gpui_kit::component::{ActiveTheme as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::*;
 
-use super::details_button;
+use super::{details_button, trust_file};
 use crate::claude::folder::tilde;
 use crate::workspace::{Notice, Workspace};
 
@@ -17,7 +17,7 @@ const CHANGES_SHOWN: usize = 8;
 
 impl Workspace {
     /// Applies `fix` to `file`, or to the file of every finding it fixes. Asks first when that
-    /// includes files outside `~/.claude` (the project's own, often committed, settings).
+    /// writes files outside `~/.claude` (the project's own, often committed, settings).
     pub fn request_claude_fix(
         &mut self,
         fix: Fix,
@@ -42,8 +42,10 @@ impl Workspace {
                 files
             }
         };
+        let writes_files = fix != Fix::TrustCommands;
         let outside: Vec<String> = files
             .iter()
+            .filter(|_| writes_files)
             .filter(|f| !f.starts_with(&home))
             .map(|f| tilde(f))
             .collect();
@@ -87,6 +89,7 @@ impl Workspace {
         let sources = Sources {
             claude_home: home.clone(),
             project: Some(self.root.clone()),
+            trust_file: trust_file(),
         };
         cx.spawn(async move |this, cx| {
             let result = cx
@@ -122,6 +125,8 @@ pub fn fix_label(fix: Fix) -> &'static str {
         Fix::AddRules => "Add security rules",
         Fix::RepairJson => "Repair JSON",
         Fix::SecureFile => "Secure",
+        Fix::RemoveRules => "Remove rules",
+        Fix::TrustCommands => "Trust",
     }
 }
 
@@ -238,15 +243,32 @@ fn apply(fix: Fix, files: &[PathBuf], home: &Path, ide_dir: &Path) -> Result<App
                 note,
             })
         }
-        Fix::RepairJson | Fix::SecureFile => {
+        Fix::TrustCommands => {
+            let list = ide_dir.join(trust::TRUST_FILE);
+            let mut changes = Vec::new();
+            for path in files {
+                let commands = trust::trust(&list, path)?;
+                changes.push(format!(
+                    "Trusted {} command(s) of {}; you are told again when they change",
+                    commands.len(),
+                    tilde(path)
+                ));
+            }
+            Ok(Applied {
+                file: tilde(&list),
+                changes,
+                note: None,
+            })
+        }
+        Fix::RepairJson | Fix::SecureFile | Fix::RemoveRules => {
             let mut changes = Vec::new();
             let mut backups = Vec::new();
             for path in files {
                 let backup = backup_path(path, home, ide_dir);
-                let changed = if fix == Fix::RepairJson {
-                    repair::repair_settings(path, &backup)?
-                } else {
-                    repair::secure_settings(path, &backup)?
+                let changed = match fix {
+                    Fix::RepairJson => repair::repair_settings(path, &backup)?,
+                    Fix::RemoveRules => repair::remove_risky_rules(path, &backup)?,
+                    _ => repair::secure_settings(path, &backup)?,
                 };
                 if changed.is_empty() {
                     continue;

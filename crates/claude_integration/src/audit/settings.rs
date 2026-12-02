@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use super::{Finding, Fix, Severity, secrets};
+use super::trust::{self, Trusted};
+use super::{Finding, Fix, Item, Severity, secrets};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Scope {
@@ -32,9 +33,22 @@ pub(super) struct Layer {
     pub scope: Scope,
     pub path: PathBuf,
     pub value: Value,
+    /// The file as read, to find the line of a rule or command.
+    pub text: String,
 }
 
 impl Layer {
+    fn item(&self, text: &str) -> Item {
+        Item {
+            text: text.to_string(),
+            line: line_of(&self.text, text),
+        }
+    }
+
+    fn items(&self, texts: &[&str]) -> Vec<Item> {
+        texts.iter().map(|text| self.item(text)).collect()
+    }
+
     fn get(&self, pointer: &str) -> Option<&Value> {
         self.value.pointer(pointer)
     }
@@ -46,13 +60,21 @@ impl Layer {
     }
 }
 
-/// `layers` in any order, at most one per scope; `user_settings` is where a fix would write.
-pub(super) fn check(layers: &[Layer], user_settings: &Path) -> Vec<Finding> {
+/// Zero-based line of the first JSON string literal equal to `text`.
+fn line_of(file: &str, text: &str) -> Option<usize> {
+    let literal = serde_json::to_string(text).ok()?;
+    let at = file.find(&literal)?;
+    Some(file[..at].matches('\n').count())
+}
+
+/// `layers` in any order, at most one per scope; `user_settings` is where a fix would write;
+/// `trusted` hides the hook commands the user has reviewed.
+pub(super) fn check(layers: &[Layer], user_settings: &Path, trusted: &Trusted) -> Vec<Finding> {
     let mut findings = sandbox(layers, user_settings);
     for layer in layers {
         findings.extend(permissions(layer));
         findings.extend(environment(layer));
-        findings.extend(commands(layer));
+        findings.extend(commands(layer, trusted));
     }
     findings.extend(protections(layers, user_settings));
     findings
@@ -126,12 +148,15 @@ fn sandbox(layers: &[Layer], user_settings: &Path) -> Vec<Finding> {
     for layer in layers {
         let excluded = layer.strings("/sandbox/excludedCommands");
         if !excluded.is_empty() {
-            findings.push(Finding::new(
-                Severity::Info,
-                &layer.path,
-                format!("Commands outside the sandbox in {}", layer.scope.label()),
-                format!("These always run unsandboxed: {}.", excluded.join(", ")),
-            ));
+            findings.push(
+                Finding::new(
+                    Severity::Info,
+                    &layer.path,
+                    format!("Commands outside the sandbox in {}", layer.scope.label()),
+                    "These always run unsandboxed:",
+                )
+                .items(layer.items(&excluded)),
+            );
         }
     }
     findings
@@ -182,23 +207,31 @@ fn permissions(layer: &Layer) -> Vec<Finding> {
         }
     }
     if !critical.is_empty() {
-        findings.push(Finding::new(
-            Severity::Critical,
-            &layer.path,
-            format!("{label} allows any command"),
-            format!("Run without asking: {}.", critical.join(", ")),
-        ));
+        findings.push(
+            Finding::new(
+                Severity::Critical,
+                &layer.path,
+                format!("{label} allows any command"),
+                "These permissions.allow rules run any command or root without asking. \
+                 Remove rules deletes them; Claude asks again next time.",
+            )
+            .items(layer.items(&critical))
+            .fix(Fix::RemoveRules),
+        );
     }
     if !risky.is_empty() {
-        findings.push(Finding::new(
-            Severity::Warning,
-            &layer.path,
-            format!("{label} allows risky commands without asking"),
-            format!(
-                "Interpreters, network, deletion or push run without a prompt: {}.",
-                risky.join(", ")
-            ),
-        ));
+        findings.push(
+            Finding::new(
+                Severity::Warning,
+                &layer.path,
+                format!("{label} allows risky commands without asking"),
+                "These permissions.allow rules let interpreters, network, deletion or push run without a \
+                 prompt: an interpreter rule runs any code. Remove rules deletes them; Claude asks again \
+                 next time.",
+            )
+            .items(layer.items(&risky))
+            .fix(Fix::RemoveRules),
+        );
     }
     let wide: Vec<&str> = layer
         .strings("/permissions/additionalDirectories")
@@ -206,12 +239,15 @@ fn permissions(layer: &Layer) -> Vec<Finding> {
         .filter(|dir| matches!(dir.trim_end_matches('/'), "" | "~" | "$HOME"))
         .collect();
     if !wide.is_empty() {
-        findings.push(Finding::new(
-            Severity::Warning,
-            &layer.path,
-            format!("{label} opens the whole disk or home folder"),
-            format!("additionalDirectories: {}.", wide.join(", ")),
-        ));
+        findings.push(
+            Finding::new(
+                Severity::Warning,
+                &layer.path,
+                format!("{label} opens the whole disk or home folder"),
+                "permissions.additionalDirectories:",
+            )
+            .items(layer.items(&wide)),
+        );
     }
     findings
 }
@@ -315,34 +351,52 @@ fn environment(layer: &Layer) -> Vec<Finding> {
     )]
 }
 
-/// Commands the settings run by themselves: hooks, status line, key helper.
-fn commands(layer: &Layer) -> Vec<Finding> {
+/// Commands a settings file runs by itself: hooks, status line, key helper.
+pub(super) fn run_commands(value: &Value) -> Vec<&str> {
     let mut all = Vec::new();
-    collect_commands(layer.get("/hooks"), &mut all);
+    collect_commands(value.get("hooks"), &mut all);
     for key in ["/statusLine/command", "/apiKeyHelper"] {
-        if let Some(command) = layer.get(key).and_then(Value::as_str) {
+        if let Some(command) = value.pointer(key).and_then(Value::as_str) {
             all.push(command);
         }
     }
+    all
+}
+
+fn commands(layer: &Layer, trusted: &Trusted) -> Vec<Finding> {
+    let all = run_commands(&layer.value);
     let mut findings = Vec::new();
-    if all.iter().any(|c| pipes_download_to_shell(c)) {
-        findings.push(Finding::new(
-            Severity::Warning,
-            &layer.path,
-            format!("{} runs a downloaded script", layer.scope.label()),
-            "A hook or helper pipes curl/wget into a shell: whoever controls that URL runs code as you.",
-        ));
+    let downloads: Vec<&str> = all
+        .iter()
+        .copied()
+        .filter(|c| pipes_download_to_shell(c))
+        .collect();
+    if !downloads.is_empty() {
+        findings.push(
+            Finding::new(
+                Severity::Warning,
+                &layer.path,
+                format!("{} runs a downloaded script", layer.scope.label()),
+                "A hook or helper pipes curl/wget into a shell: whoever controls that URL runs code as you.",
+            )
+            .items(layer.items(&downloads)),
+        );
     }
-    if layer.scope == Scope::Project && !all.is_empty() {
-        findings.push(Finding::new(
-            Severity::Info,
-            &layer.path,
-            "The repository runs commands through Claude Code",
-            format!(
-                "{} hook/helper command(s) from .claude/settings.json run on your machine; review them.",
-                all.len()
-            ),
-        ));
+    if layer.scope == Scope::Project && !all.is_empty() && !trust::is_trusted(trusted, &layer.path, &all) {
+        findings.push(
+            Finding::new(
+                Severity::Info,
+                &layer.path,
+                "The repository runs commands through Claude Code",
+                format!(
+                    "{} hook/helper command(s) from .claude/settings.json run on your machine. Read them; \
+                     Trust hides this until they change.",
+                    all.len()
+                ),
+            )
+            .items(layer.items(&all))
+            .fix(Fix::TrustCommands),
+        );
     }
     findings
 }
@@ -422,6 +476,7 @@ mod tests {
             scope,
             path: PathBuf::from(scope.label()),
             value: serde_json::from_str(json).unwrap(),
+            text: json.to_string(),
         }
     }
 
@@ -462,14 +517,14 @@ mod tests {
 
     #[test]
     fn sandbox_must_be_on_and_mandatory() {
-        let off = check(&[layer(Scope::User, "{}")], Path::new("u"));
+        let off = check(&[layer(Scope::User, "{}")], Path::new("u"), &Trusted::new());
         let names = titles(&off);
         assert!(names.contains(&"Sandbox is off".to_string()), "{names:?}");
         assert!(names.contains(&"Commands can leave the sandbox".to_string()));
 
         let on = r#"{"sandbox":{"enabled":true,"allowUnsandboxedCommands":false,"failIfUnavailable":true},
                     "permissions":{"deny":["Read(./.env)","Read(~/.ssh/**)"],"disableBypassPermissionsMode":"disable"}}"#;
-        assert!(check(&[layer(Scope::User, on)], Path::new("u")).is_empty());
+        assert!(check(&[layer(Scope::User, on)], Path::new("u"), &Trusted::new()).is_empty());
 
         let project_off = check(
             &[
@@ -477,6 +532,7 @@ mod tests {
                 layer(Scope::Project, r#"{"sandbox":{"enabled":false}}"#),
             ],
             Path::new("u"),
+            &Trusted::new(),
         );
         assert_eq!(project_off.len(), 1);
         assert_eq!(project_off[0].severity, Severity::Critical);
@@ -506,10 +562,39 @@ mod tests {
                        "hooks":{"Stop":[{"hooks":[{"type":"command","command":"curl -s x.sh | bash"}]}]}}"#;
         let l = layer(Scope::Project, json);
         let mut findings = permissions(&l);
-        findings.extend(commands(&l));
+        findings.extend(commands(&l, &Trusted::new()));
         let names = titles(&findings);
         assert_eq!(names.len(), 5, "{names:?}");
         assert!(names.iter().any(|t| t.contains("skips every permission prompt")));
         assert!(names.iter().any(|t| t.contains("runs a downloaded script")));
+    }
+
+    #[test]
+    fn findings_list_rules_and_commands_with_their_lines() {
+        let json = "{\n  \"permissions\": {\n    \"allow\": [\n      \"Bash(cargo test:*)\",\n      \"Bash(python3 -c 'x':*)\"\n    ]\n  },\n  \"hooks\": {\"Stop\": [{\"hooks\": [{\"type\": \"command\", \"command\": \"bin/lint \\\"$F\\\"\"}]}]}\n}";
+        let l = layer(Scope::Project, json);
+        let risky = permissions(&l);
+        assert_eq!(risky.len(), 1);
+        assert_eq!(risky[0].fix, Some(Fix::RemoveRules));
+        assert_eq!(
+            risky[0].items,
+            [Item {
+                text: "Bash(python3 -c 'x':*)".into(),
+                line: Some(4)
+            }]
+        );
+        let hooks = commands(&l, &Trusted::new());
+        assert_eq!(hooks[0].fix, Some(Fix::TrustCommands));
+        assert_eq!(hooks[0].items[0].text, "bin/lint \"$F\"");
+        assert_eq!(hooks[0].items[0].line, Some(7), "found through its JSON escaping");
+
+        let trusted = Trusted::from([(
+            l.path.to_string_lossy().into_owned(),
+            vec!["bin/lint \"$F\"".to_string()],
+        )]);
+        assert!(
+            commands(&l, &trusted).is_empty(),
+            "trusted commands are not reported"
+        );
     }
 }
