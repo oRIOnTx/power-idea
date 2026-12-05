@@ -10,7 +10,7 @@ pub mod model;
 pub mod project;
 pub mod socket;
 
-pub use client::{Action, Docker, Event};
+pub use client::{Action, Docker, Event, StopAllReport, stoppable};
 pub use model::{Container, Health, State};
 pub use project::{
     ComposeProject, Group, GroupKind, Row, compose_file, groups, has_dockerfile, parse_compose_config, rows,

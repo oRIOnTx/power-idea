@@ -204,6 +204,9 @@ is in the working tree only.
       branch and file count; a click reveals the crumb in the project tree
 - [x] Docker "Show all containers" groups containers like JetBrains Services: the project, other compose
       projects by name, then standalone containers; each group folds and shows running/total
+- [x] Docker "Stop all containers": header button and Find Action "Docker: Stop All Containers…" stop every
+      running / paused / restarting container on the machine (confirm first; stops run in parallel; works
+      before the panel has connected)
 - [x] Commit tool window: file rows are indented under their group header (Changes / Unversioned Files)
 - [x] Commit tool window: long file names truncate with an ellipsis instead of overlapping the row buttons
 - [x] Commit tool window: ⌘ / ⇧ + click selects several file rows (as in the project tree); a checkbox on a

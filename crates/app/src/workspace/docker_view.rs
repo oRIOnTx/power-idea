@@ -6,7 +6,7 @@ use std::process::Command;
 use docker::{Action, Container, Group, GroupKind, Health, Row, State};
 use gpui_kit::component::button::Button;
 use gpui_kit::component::checkbox::Checkbox;
-use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -52,6 +52,8 @@ impl Workspace {
         let title = self.docker_project_title();
         let has_compose = state.project.is_some();
         let show_all = state.show_all;
+        let any_running = !docker::stoppable(&state.containers).is_empty();
+        let stopping_all = state.stopping_all;
 
         let header = v_flex()
             .px_2()
@@ -104,7 +106,17 @@ impl Workspace {
                             )
                             .on_click(cx.listener(|ws, _, window, cx| ws.compose("down", window, cx))),
                         )
-                    }),
+                    })
+                    .child(
+                        style::icon_button_sized(
+                            "docker-stop-all",
+                            style::lucide("circle-stop"),
+                            "Stop all containers on this machine…",
+                            style::BUTTON_SMALL,
+                        )
+                        .disabled(!any_running || stopping_all)
+                        .on_click(cx.listener(|ws, _, window, cx| ws.confirm_stop_all(window, cx))),
+                    ),
             )
             .child(
                 Checkbox::new("docker-all")

@@ -33,12 +33,14 @@ pub(super) struct DockerState {
     pub(super) status: DockerStatus,
     pub(super) docker: Option<Docker>,
     pub(super) project: Option<ComposeProject>,
-    containers: Vec<Container>,
+    pub(super) containers: Vec<Container>,
     pub(super) show_all: bool,
     /// Groups folded in "Show all containers", by `group_key`.
     pub(super) collapsed: HashSet<String>,
     /// Containers with an action in flight (their buttons show progress).
     pub(super) busy: HashSet<String>,
+    /// "Stop all containers" is in flight.
+    pub(super) stopping_all: bool,
     /// Ends the event-stream thread when the panel state goes away.
     stop_events: Arc<AtomicBool>,
 }
@@ -64,12 +66,18 @@ impl DockerState {
     }
 }
 
-/// Everything needed to show the panel: daemon, compose project, containers.
-fn connect(root: PathBuf) -> Result<(Docker, Option<ComposeProject>, Vec<Container>)> {
+/// The local Docker daemon: DOCKER_HOST, the docker context or a known desktop socket.
+fn connect_daemon() -> Result<Docker> {
     let home = dirs::home_dir().unwrap_or_default();
     let socket = docker::resolve_socket(std::env::var("DOCKER_HOST").ok().as_deref(), &home)
         .ok_or_else(|| anyhow::anyhow!("Docker is not running (no Docker socket found)"))?;
-    let docker = Docker::connect(&socket)?;
+    Docker::connect(&socket)
+}
+
+/// Everything needed to show the panel: daemon, compose project, containers.
+fn connect(root: PathBuf) -> Result<(Docker, Option<ComposeProject>, Vec<Container>)> {
+    let docker = connect_daemon()?;
+    let socket = docker.socket().to_path_buf();
     let containers = docker.containers()?;
     // Compose has no Engine API; `config --format json` also spares a YAML parser.
     let project = docker::compose_file(&root).and_then(|_| {
@@ -106,6 +114,7 @@ impl Workspace {
             show_all: false,
             collapsed: HashSet::new(),
             busy: HashSet::new(),
+            stopping_all: false,
             stop_events: Arc::new(AtomicBool::new(false)),
         });
         cx.notify();
@@ -242,6 +251,85 @@ impl Workspace {
                     true
                 })
         });
+    }
+
+    /// Asks before stopping every running container on the machine, other projects' included.
+    pub(super) fn confirm_stop_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // The count is known only once the panel has listed the containers.
+        let running = self
+            .docker
+            .as_ref()
+            .filter(|d| matches!(d.status, DockerStatus::Ready))
+            .map(|d| docker::stoppable(&d.containers).len());
+        let title = match running {
+            Some(0) => "No containers are running".to_string(),
+            Some(1) => "Stop 1 running container?".to_string(),
+            Some(n) => format!("Stop {n} running containers?"),
+            None => "Stop all running containers?".to_string(),
+        };
+        if running == Some(0) {
+            window.push_notification(Notification::info(title).title("Docker"), cx);
+            return;
+        }
+        let workspace = cx.entity().downgrade();
+        window.open_alert_dialog(cx, move |dialog, _, cx| {
+            let workspace = workspace.clone();
+            crate::style::danger_confirm(dialog, "square", "Stop All", cx)
+                .title(title.clone())
+                .child("Every running container on this machine is stopped, not only this project's.")
+                .on_ok(move |_, window, cx| {
+                    workspace
+                        .update(cx, |ws, cx| ws.stop_all_containers(window, cx))
+                        .ok();
+                    true
+                })
+        });
+    }
+
+    fn stop_all_containers(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let client = self.docker.as_ref().and_then(|d| d.docker.clone());
+        if let Some(state) = self.docker.as_mut() {
+            state.stopping_all = true;
+            state
+                .busy
+                .extend(docker::stoppable(&state.containers).iter().map(|c| c.id.clone()));
+            cx.notify();
+        }
+        cx.spawn_in(window, async move |this, cx| {
+            let result = cx
+                .background_spawn(async move {
+                    let docker = match client {
+                        Some(docker) => docker,
+                        None => connect_daemon()?,
+                    };
+                    docker.stop_all()
+                })
+                .await;
+            this.update_in(cx, |ws, window, cx| {
+                if let Some(state) = ws.docker.as_mut() {
+                    state.stopping_all = false;
+                    state.busy.clear();
+                }
+                let notification = match result {
+                    Err(err) => Notification::error(format!("{err:#}")),
+                    Ok(report) if report.errors.is_empty() => Notification::success(match report.stopped {
+                        0 => "No containers were running".to_string(),
+                        1 => "Stopped 1 container".to_string(),
+                        n => format!("Stopped {n} containers"),
+                    }),
+                    Ok(report) => Notification::error(format!(
+                        "Stopped {}, failed {}:\n{}",
+                        report.stopped,
+                        report.errors.len(),
+                        report.errors.join("\n")
+                    )),
+                };
+                window.push_notification(notification.title("Docker"), cx);
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// Runs a docker CLI command (logs, shell, compose) in its own terminal tab.

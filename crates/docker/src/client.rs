@@ -7,7 +7,7 @@ use anyhow::{Context as _, Result, bail};
 use serde_json::Value;
 
 use super::http;
-use super::model::{Container, parse_container};
+use super::model::{Container, State, parse_container};
 
 /// What a container button does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,6 +47,22 @@ impl Action {
             }
         }
     }
+}
+
+/// Containers `Docker::stop_all` stops: everything that runs, paused and restarting included.
+pub fn stoppable(containers: &[Container]) -> Vec<&Container> {
+    containers
+        .iter()
+        .filter(|c| matches!(c.state, State::Running | State::Paused | State::Restarting))
+        .collect()
+}
+
+/// What `Docker::stop_all` did.
+#[derive(Debug, Default)]
+pub struct StopAllReport {
+    pub stopped: usize,
+    /// One message per container that failed to stop.
+    pub errors: Vec<String>,
 }
 
 /// A container event from `/events`.
@@ -117,6 +133,33 @@ impl Docker {
             .with_context(|| format!("{} {}", action.label(), id.get(..12).unwrap_or(id)))
     }
 
+    /// Stops every running container on this daemon, in parallel (each stop may wait out the
+    /// container's grace period). Blocks: run it on a background thread.
+    pub fn stop_all(&self) -> Result<StopAllReport> {
+        let containers = self.containers()?;
+        let results: Vec<Result<()>> = std::thread::scope(|scope| {
+            let handles: Vec<_> = stoppable(&containers)
+                .into_iter()
+                .map(|c| scope.spawn(move || self.act(&c.id, Action::Stop).with_context(|| c.name.clone())))
+                .collect();
+            handles
+                .into_iter()
+                .map(|h| {
+                    h.join()
+                        .unwrap_or_else(|_| Err(anyhow::anyhow!("stop thread panicked")))
+                })
+                .collect()
+        });
+        let mut report = StopAllReport::default();
+        for result in results {
+            match result {
+                Ok(()) => report.stopped += 1,
+                Err(err) => report.errors.push(format!("{err:#}")),
+            }
+        }
+        Ok(report)
+    }
+
     /// Calls `on_event` for each container event until it returns false or
     /// the connection drops. Blocks: run it on a background thread.
     pub fn follow_events(&self, mut on_event: impl FnMut(Event) -> bool) -> Result<()> {
@@ -135,8 +178,9 @@ impl Docker {
 
 #[cfg(test)]
 mod tests {
-    use super::{Action, Docker, parse_event};
+    use super::{Action, Docker, parse_event, stoppable};
     use crate::http::tests::fake_docker;
+    use crate::model::{Container, State};
 
     #[test]
     fn lists_and_acts_on_containers() {
@@ -164,6 +208,46 @@ mod tests {
                 .unwrap()
                 .starts_with("DELETE /containers/abc?force=1 ")
         );
+    }
+
+    #[test]
+    fn stops_only_live_containers() {
+        let container = |id: &str, state| Container {
+            id: id.into(),
+            name: id.into(),
+            image: String::new(),
+            state,
+            status: String::new(),
+            health: None,
+            ports: Vec::new(),
+            project: String::new(),
+            service: String::new(),
+            working_dir: String::new(),
+        };
+        let all = [
+            container("run", State::Running),
+            container("pause", State::Paused),
+            container("restart", State::Restarting),
+            container("exit", State::Exited),
+            container("new", State::Created),
+            container("dead", State::Dead),
+        ];
+        let ids: Vec<&str> = stoppable(&all).iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(ids, ["run", "pause", "restart"]);
+    }
+
+    #[test]
+    fn stop_all_with_nothing_running_stops_nothing() {
+        let (socket, server) = fake_docker("stopall", "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nOK");
+        let docker = Docker::connect(&socket).unwrap();
+        server.join().unwrap();
+        let (_, server) = fake_docker(
+            "stopall",
+            "HTTP/1.1 200 OK\r\nContent-Length: 61\r\n\r\n[{\"Id\":\"abc\",\"Names\":[\"/db\"],\"State\":\"exited\",\"Status\":\"Ex\"}]",
+        );
+        let report = docker.stop_all().unwrap();
+        assert!(server.join().unwrap().starts_with("GET /containers/json?all=1 "));
+        assert_eq!((report.stopped, report.errors.len()), (0, 0));
     }
 
     #[test]
