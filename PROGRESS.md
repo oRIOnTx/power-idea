@@ -203,7 +203,9 @@ is in the working tree only.
       `n/total` counter; Enter / ⌘G goes to older output, ⇧Enter / ⇧⌘G to newer; Esc closes
 - [x] Project tree ⌘V / Paste takes the system clipboard first: an image (screenshot) becomes `image.png`
       (`image 2.png`, …) in the target folder, files copied in Finder are copied in; tree Copy/Cut puts the
-      paths on the system clipboard as text, so an older screenshot there no longer wins
+      files on the system clipboard as files (`public.file-url`, plus their paths as text), so ⌘V in Finder or
+      another app pastes the files (not a text clipping) and an older screenshot there no longer wins; a tree
+      Cut read back from the clipboard still moves
 - [x] Breakpoints are saved with the workspace state (`[breakpoints]` in `workspace.toml`) and restored on reopen
 - [x] Status bar shows JetBrains-style breadcrumbs (project › folders › file, with icons) instead of the
       branch and file count; a click reveals the crumb in the project tree

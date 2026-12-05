@@ -27,14 +27,15 @@ impl Workspace {
             _ => format!("{} items", paths.len()),
         };
         let verb = if mode == ClipMode::Cut { "Cut" } else { "Copied" };
-        // Text on the system clipboard replaces an older screenshot there, so ⌘V pastes these
-        // files rather than the image; as in JetBrains IDEs, it also pastes their paths as text.
-        let text = paths
-            .iter()
-            .map(|rel| self.root.join(rel).display().to_string())
-            .collect::<Vec<_>>()
-            .join("\n");
-        cx.write_to_clipboard(ClipboardItem::new_string(text));
+        // The files go on the system clipboard as files, so Finder and other apps paste them
+        // (and text editors their paths, as in JetBrains IDEs); this also replaces an older
+        // screenshot there, so ⌘V in the tree pastes these files rather than the image.
+        let absolute: Vec<PathBuf> = paths.iter().map(|rel| self.root.join(rel)).collect();
+        if !crate::file_pasteboard::write(&absolute) {
+            cx.write_to_clipboard(ClipboardItem::new_string(crate::file_pasteboard::paths_text(
+                &absolute,
+            )));
+        }
         self.file_clipboard = Some(FileClipboard { paths, mode });
         window.push_notification(
             Notification::info(format!("{verb} {what} — Paste into a folder with ⌘V")),
@@ -88,9 +89,21 @@ impl Workspace {
                     });
                 }
                 ClipboardEntry::ExternalPaths(paths) if !paths.paths().is_empty() => {
+                    // Our own ⌘X / ⌘C reads back as these paths: keep its mode (a cut moves).
+                    let mode = self
+                        .file_clipboard
+                        .as_ref()
+                        .filter(|clipboard| {
+                            clipboard
+                                .paths
+                                .iter()
+                                .map(|rel| self.root.join(rel))
+                                .eq(paths.paths().iter().cloned())
+                        })
+                        .map_or(ClipMode::Copy, |clipboard| clipboard.mode);
                     return Some(PasteSource::Files {
                         sources: paths.paths().to_vec(),
-                        mode: ClipMode::Copy,
+                        mode,
                     });
                 }
                 _ => {}

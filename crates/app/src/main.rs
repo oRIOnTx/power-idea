@@ -11,6 +11,7 @@ mod errors;
 mod extension_registry;
 mod file_icons;
 mod file_ops;
+mod file_pasteboard;
 mod github_actions;
 mod inbox;
 mod indentation;

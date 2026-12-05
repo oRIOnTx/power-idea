@@ -55,8 +55,8 @@ rustls-native-certs = "=0.8.5"
 security-framework = "=3.7.0"
 
 [workspace.lints.rust]
-# `deny`, not `forbid`: two documented exceptions (`set_var` at startup in main.rs,
-# the macOS quit hook in quit_guard.rs).
+# `deny`, not `forbid`: three documented exceptions (`set_var` at startup in main.rs,
+# the macOS quit hook in quit_guard.rs, files on the pasteboard in file_pasteboard.rs).
 unsafe_code = "deny"
 unused_must_use = "deny"
 missing_debug_implementations = "warn"
