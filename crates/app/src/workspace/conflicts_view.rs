@@ -1,14 +1,18 @@
 //! Conflicts tab layout: operation bar (Continue / Abort), conflicted files on the
 //! left, and the merge panel with Yours | Theirs per chunk on the right.
 
+use std::time::Duration;
+
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use vcs::{ConflictChunk, ConflictSegment, Operation, Resolution, Side};
+use vcs::{ConflictSegment, Operation, Side};
 
 use super::Workspace;
+use super::conflicts_chunk::tinted_button;
 use crate::actions::GitLogOp;
+use crate::style::{glow, lucide};
 
 /// Unchanged lines shown around each conflict.
 const CONTEXT_LINES: usize = 3;
@@ -36,19 +40,47 @@ impl Workspace {
     pub(super) fn render_conflicts_tab(&self, cx: &mut Context<Self>) -> AnyElement {
         let paths = self.conflicted_paths();
         let operation = self.git.as_ref().and_then(|g| g.operation);
+        let content = if paths.is_empty() && self.conflicts.selected.is_none() {
+            self.render_all_resolved(operation, cx).into_any_element()
+        } else {
+            h_flex()
+                .flex_1()
+                .min_h_0()
+                .items_start()
+                .child(self.render_conflict_files(&paths, cx))
+                .child(div().w(px(1.)).h_full().bg(cx.theme().border))
+                .child(self.render_merge_panel(operation, cx))
+                .into_any_element()
+        };
         v_flex()
             .size_full()
             .child(self.render_operation_bar(operation, paths.len(), cx))
-            .child(
-                h_flex()
-                    .flex_1()
-                    .min_h_0()
-                    .items_start()
-                    .child(self.render_conflict_files(&paths, cx))
-                    .child(div().w(px(1.)).h_full().bg(cx.theme().border))
-                    .child(self.render_merge_panel(operation, cx)),
-            )
+            .child(content)
             .into_any_element()
+    }
+
+    fn continue_button(&self, op: Operation, enabled: bool, cx: &mut Context<Self>) -> Button {
+        Button::new("conflicts-continue")
+            .primary()
+            .small()
+            .icon(lucide("git-merge"))
+            .label(format!("Continue {}", op.label()))
+            .disabled(!enabled)
+            .when(enabled, |b| b.shadow(glow(cx.theme().primary, 0.8)))
+            .when(!enabled, |b| b.tooltip("Resolve every conflicted file first"))
+            .on_click(cx.listener(|ws, _, window, cx| {
+                ws.conflict_operation(GitLogOp::ContinueOperation, window, cx);
+            }))
+    }
+
+    fn abort_button(&self, cx: &mut Context<Self>) -> Button {
+        Button::new("conflicts-abort")
+            .ghost()
+            .small()
+            .label("Abort…")
+            .on_click(cx.listener(|ws, _, window, cx| {
+                ws.conflict_operation(GitLogOp::AbortOperation, window, cx);
+            }))
     }
 
     fn render_operation_bar(
@@ -74,36 +106,60 @@ impl Workspace {
             .border_color(theme.border)
             .bg(color.opacity(0.10))
             .child(
-                Icon::new(if conflicts > 0 {
-                    IconName::TriangleAlert
+                lucide(if conflicts > 0 {
+                    "triangle-alert"
                 } else {
-                    IconName::CircleCheck
+                    "circle-check"
                 })
                 .small()
                 .text_color(color),
             )
             .child(div().flex_1().child(text))
             .when_some(operation, |bar, op| {
-                bar.child(
-                    Button::new("conflicts-continue")
-                        .primary()
-                        .xsmall()
-                        .label(format!("Continue {}", op.label()))
-                        .disabled(conflicts > 0)
-                        .on_click(cx.listener(|ws, _, window, cx| {
-                            ws.conflict_operation(GitLogOp::ContinueOperation, window, cx);
-                        })),
-                )
-                .child(
-                    Button::new("conflicts-abort")
-                        .ghost()
-                        .xsmall()
-                        .label("Abort…")
-                        .on_click(cx.listener(|ws, _, window, cx| {
-                            ws.conflict_operation(GitLogOp::AbortOperation, window, cx);
-                        })),
+                bar.child(self.continue_button(op, conflicts == 0, cx))
+                    .child(self.abort_button(cx))
+            })
+    }
+
+    /// The last step: every file is resolved, the operation waits to be continued.
+    fn render_all_resolved(&self, operation: Option<Operation>, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme();
+        let (title, hint) = match operation {
+            Some(op) => (
+                "All conflicts resolved".to_string(),
+                format!(
+                    "The resolved files are staged. Continue the {} to commit the result.",
+                    op.label().to_lowercase()
+                ),
+            ),
+            None => (
+                "No conflicts".to_string(),
+                "There is nothing to resolve.".to_string(),
+            ),
+        };
+        v_flex()
+            .flex_1()
+            .w_full()
+            .items_center()
+            .justify_center()
+            .gap_3()
+            .child(lucide("circle-check-big").size(px(44.)).text_color(theme.green))
+            .child(div().text_lg().child(title))
+            .child(div().text_sm().text_color(theme.muted_foreground).child(hint))
+            .when_some(operation, |el, op| {
+                el.child(
+                    h_flex()
+                        .mt_2()
+                        .gap_2()
+                        .child(self.continue_button(op, true, cx))
+                        .child(self.abort_button(cx)),
                 )
             })
+            .with_animation(
+                "conflicts-all-resolved",
+                Animation::new(Duration::from_millis(280)).with_easing(ease_in_out),
+                |el, t| el.opacity(t).mt(px(16. * (1. - t))),
+            )
     }
 
     fn render_conflict_files(&self, paths: &[String], cx: &mut Context<Self>) -> Stateful<Div> {
@@ -164,55 +220,38 @@ impl Workspace {
         let total = state.choices.len();
         let resolved = state.resolved_count();
         let titles = side_titles(operation);
-        let progress = match (total, &state.error) {
-            (_, Some(err)) => format!("Cannot show the text ({err}); choose a whole version"),
-            (0, None) => "No conflict markers in the file; accept a version or mark it resolved".into(),
-            (total, None) => format!("{resolved} of {total} conflict{} resolved", plural(total)),
-        };
+        let done = total > 0 && resolved == total;
+        let progress_color = if done { theme.green } else { theme.warning };
+        let (dir, name) = path.rsplit_once('/').unwrap_or(("", &path));
         let header = v_flex()
-            .gap_1()
+            .gap_1p5()
             .px_3()
-            .py_2()
+            .pt_2()
+            .pb_2()
             .border_b_1()
             .border_color(theme.border)
             .child(
                 h_flex()
                     .gap_2()
-                    .child(div().flex_1().min_w_0().text_sm().child(path))
-                    .child(
-                        Button::new("accept-ours")
-                            .ghost()
-                            .xsmall()
-                            .label(format!("Accept {}", titles.0))
-                            .on_click(cx.listener(|ws, _, window, cx| {
-                                ws.accept_conflict_side(Side::Ours, window, cx);
-                            })),
-                    )
-                    .child(
-                        Button::new("accept-theirs")
-                            .ghost()
-                            .xsmall()
-                            .label(format!("Accept {}", titles.1))
-                            .on_click(cx.listener(|ws, _, window, cx| {
-                                ws.accept_conflict_side(Side::Theirs, window, cx);
-                            })),
-                    ),
-            )
-            .child(
-                h_flex()
-                    .gap_2()
+                    .child(div().text_base().child(name.to_string()))
                     .child(
                         div()
                             .flex_1()
+                            .min_w_0()
+                            .overflow_hidden()
+                            .text_ellipsis()
+                            .whitespace_nowrap()
                             .text_xs()
                             .text_color(theme.muted_foreground)
-                            .child(progress),
+                            .child(dir.to_string()),
                     )
                     .child(
                         Button::new("open-in-editor")
                             .ghost()
                             .xsmall()
+                            .icon(lucide("file-pen"))
                             .label("Open in Editor")
+                            .tooltip("Resolve by hand, then Mark as Resolved")
                             .on_click(
                                 cx.listener(|ws, _, window, cx| ws.open_conflict_in_editor(window, cx)),
                             ),
@@ -224,16 +263,42 @@ impl Workspace {
                             .label("Mark as Resolved")
                             .tooltip("Stage the file after resolving it in the editor")
                             .on_click(cx.listener(|ws, _, window, cx| ws.mark_conflict_resolved(window, cx))),
+                    ),
+            )
+            .child(
+                h_flex()
+                    .gap_2()
+                    .text_xs()
+                    .text_color(theme.muted_foreground)
+                    .child("Take the whole file:")
+                    .child(
+                        tinted_button("accept-ours", theme.primary, cx)
+                            .xsmall()
+                            .label(format!("Accept {}", titles.0))
+                            .on_click(cx.listener(|ws, _, window, cx| {
+                                ws.accept_conflict_side(Side::Ours, window, cx);
+                            })),
                     )
                     .child(
-                        Button::new("apply-merge")
-                            .primary()
+                        tinted_button("accept-theirs", theme.green, cx)
                             .xsmall()
-                            .label("Apply")
-                            .disabled(total == 0 || resolved < total)
-                            .on_click(cx.listener(|ws, _, window, cx| ws.apply_merge(window, cx))),
+                            .label(format!("Accept {}", titles.1))
+                            .on_click(cx.listener(|ws, _, window, cx| {
+                                ws.accept_conflict_side(Side::Theirs, window, cx);
+                            })),
                     ),
-            );
+            )
+            .when(total > 0, |el| {
+                el.child(
+                    div().h(px(3.)).w_full().rounded_full().bg(theme.border).child(
+                        div()
+                            .h_full()
+                            .rounded_full()
+                            .bg(progress_color)
+                            .w(relative(resolved as f32 / total as f32)),
+                    ),
+                )
+            });
 
         let last = state.segments.len().saturating_sub(1);
         let mut chunk = 0;
@@ -246,26 +311,95 @@ impl Workspace {
                     body.push(self.render_context(text, head, tail, cx));
                 }
                 ConflictSegment::Conflict(c) => {
-                    body.push(self.render_chunk(
-                        chunk,
-                        c,
-                        state.choices.get(chunk).copied().flatten(),
-                        titles,
-                        cx,
-                    ));
+                    let choice = state.choices.get(chunk).copied().flatten();
+                    body.push(self.render_chunk(chunk, total, c, choice, titles, cx));
                     chunk += 1;
                 }
             }
         }
-        v_flex().flex_1().min_w_0().h_full().child(header).child(
-            v_flex()
-                .id("merge-body")
-                .flex_1()
-                .overflow_y_scroll()
-                .p_3()
-                .gap_2()
-                .children(body),
-        )
+        v_flex()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .child(header)
+            .child(
+                v_flex()
+                    .id("merge-body")
+                    .flex_1()
+                    .overflow_y_scroll()
+                    .p_3()
+                    .gap_2()
+                    .children(body),
+            )
+            .child(self.render_merge_footer(name, total, resolved, cx))
+    }
+
+    /// The next step for the selected file: what is left to choose, or Apply once it is all chosen.
+    fn render_merge_footer(
+        &self,
+        name: &str,
+        total: usize,
+        resolved: usize,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let theme = cx.theme();
+        let done = total > 0 && resolved == total;
+        let (icon, color, text) = match (&self.conflicts.error, total) {
+            (Some(err), _) => (
+                "circle-alert",
+                theme.warning,
+                format!("Cannot show the text ({err}); take a whole version above"),
+            ),
+            (None, 0) => (
+                "circle-alert",
+                theme.warning,
+                "No conflict markers left: take a whole version or Mark as Resolved".to_string(),
+            ),
+            (None, _) if done => (
+                "circle-check",
+                theme.green,
+                format!("{name} is resolved. Apply to save and stage it"),
+            ),
+            (None, _) => (
+                "mouse-pointer-click",
+                theme.warning,
+                format!("Click the version to keep in each conflict · {resolved} of {total} chosen"),
+            ),
+        };
+        let bar = h_flex()
+            .flex_none()
+            .px_3()
+            .py_2()
+            .gap_2()
+            .text_sm()
+            .border_t_1()
+            .border_color(theme.border)
+            .bg(color.opacity(if done { 0.12 } else { 0.06 }))
+            .child(lucide(icon).small().text_color(color))
+            .child(div().flex_1().min_w_0().child(text))
+            .when(total > 0, |bar| {
+                bar.child(
+                    Button::new("apply-merge")
+                        .primary()
+                        .small()
+                        .icon(lucide("check"))
+                        .label("Apply")
+                        .disabled(!done)
+                        .when(done, |b| b.shadow(glow(theme.primary, 0.8)))
+                        .on_click(cx.listener(|ws, _, window, cx| ws.apply_merge(window, cx))),
+                )
+            });
+        if done {
+            // Fades in each time the file becomes fully chosen, drawing the eye to Apply.
+            bar.with_animation(
+                "merge-footer-ready",
+                Animation::new(Duration::from_millis(240)).with_easing(ease_in_out),
+                |el, t| el.opacity(0.4 + 0.6 * t),
+            )
+            .into_any_element()
+        } else {
+            bar.into_any_element()
+        }
     }
 
     fn render_context(&self, text: &str, head: usize, tail: usize, cx: &App) -> AnyElement {
@@ -292,148 +426,6 @@ impl Workspace {
                 )
             })
             .when(!bottom.is_empty(), |el| el.child(code(bottom)))
-            .into_any_element()
-    }
-
-    fn render_chunk(
-        &self,
-        ix: usize,
-        chunk: &ConflictChunk,
-        choice: Option<Resolution>,
-        titles: (&'static str, &'static str),
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let theme = cx.theme();
-        let (ours_label, theirs_label) = chunk.labels();
-        let takes = |side: Side| {
-            matches!(
-                (choice, side),
-                (Some(Resolution::Ours), Side::Ours)
-                    | (Some(Resolution::Theirs), Side::Theirs)
-                    | (Some(Resolution::OursThenTheirs | Resolution::TheirsThenOurs), _)
-            )
-        };
-        let column = |side: Side, title: &'static str, label: &str, text: &str, tint: Hsla| {
-            let taken = takes(side);
-            let dropped = choice.is_some() && !taken;
-            let resolution = if side == Side::Ours {
-                Resolution::Ours
-            } else {
-                Resolution::Theirs
-            };
-            v_flex()
-                .flex_1()
-                .min_w_0()
-                .rounded(theme.radius)
-                .border_1()
-                .border_color(if taken { tint } else { theme.border })
-                .bg(tint.opacity(if dropped { 0.03 } else { 0.10 }))
-                .when(dropped, |el| el.opacity(0.5))
-                .child(
-                    h_flex()
-                        .px_2()
-                        .py_1()
-                        .gap_2()
-                        .text_xs()
-                        .border_b_1()
-                        .border_color(theme.border)
-                        .child(div().text_color(tint).child(title))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .overflow_hidden()
-                                .text_ellipsis()
-                                .whitespace_nowrap()
-                                .text_color(theme.muted_foreground)
-                                .child(label.to_string()),
-                        )
-                        .child(
-                            Button::new(("take", ix * 2 + usize::from(side == Side::Theirs)))
-                                .xsmall()
-                                .ghost()
-                                .label(if choice == Some(resolution) {
-                                    "Undo"
-                                } else {
-                                    "Accept"
-                                })
-                                .on_click(
-                                    cx.listener(move |ws, _, _, cx| ws.choose_resolution(ix, resolution, cx)),
-                                ),
-                        ),
-                )
-                .child(
-                    div()
-                        .id(("chunk-text", ix * 2 + usize::from(side == Side::Theirs)))
-                        .p_2()
-                        .overflow_x_scroll()
-                        .font_family(theme.mono_font_family.clone())
-                        .text_xs()
-                        .whitespace_nowrap()
-                        .child(if text.is_empty() {
-                            "(nothing)".to_string()
-                        } else {
-                            text.trim_end_matches('\n').to_string()
-                        }),
-                )
-        };
-        let both = |id: &'static str, label: &'static str, resolution: Resolution| {
-            Button::new((id, ix))
-                .xsmall()
-                .ghost()
-                .label(if choice == Some(resolution) { "Undo" } else { label })
-                .on_click(cx.listener(move |ws, _, _, cx| ws.choose_resolution(ix, resolution, cx)))
-        };
-        v_flex()
-            .gap_1()
-            .child(
-                h_flex()
-                    .items_start()
-                    .gap_2()
-                    .child(column(
-                        Side::Ours,
-                        titles.0,
-                        ours_label,
-                        &chunk.ours,
-                        theme.primary,
-                    ))
-                    .child(column(
-                        Side::Theirs,
-                        titles.1,
-                        theirs_label,
-                        &chunk.theirs,
-                        theme.green,
-                    )),
-            )
-            .child(
-                h_flex()
-                    .gap_1()
-                    .text_xs()
-                    .child(
-                        div()
-                            .flex_1()
-                            .text_color(if choice.is_some() {
-                                theme.green
-                            } else {
-                                theme.warning
-                            })
-                            .child(if choice.is_some() {
-                                "✓ resolved"
-                            } else {
-                                "unresolved"
-                            }),
-                    )
-                    .child(both(
-                        "both-ours-first",
-                        "Both, yours first",
-                        Resolution::OursThenTheirs,
-                    ))
-                    .child(both(
-                        "both-theirs-first",
-                        "Both, theirs first",
-                        Resolution::TheirsThenOurs,
-                    )),
-            )
             .into_any_element()
     }
 }

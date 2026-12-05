@@ -168,7 +168,12 @@ is in the working tree only.
       per-chunk Yours | Theirs (Accept / both in either order / Undo, unchanged context around), Apply writes and
       stages the file, Accept Yours / Theirs for the whole file (deletes when that side deleted it), Open in
       Editor + Mark as Resolved for manual edits, Continue / Abort of the operation. Rebase sides are labelled
-      Upstream / Your commit. `vcs::conflicts` parses markers (diff3 base too) and is tested on real merges
+      Upstream / Your commit. `vcs::conflicts` parses markers (diff3 base too) and is tested on real merges.
+      Guided flow: side cards are tinted (Yours blue, Theirs green), a click anywhere on a card keeps it (tinted
+      "Keep Yours/Theirs" button, glow on the kept side, the dropped one struck through), each chunk says
+      "Conflict n of m" + its status, a progress bar under the header, a footer that says what is left and turns
+      green with a glowing Apply once all is chosen, and after the last file a centered "All conflicts resolved"
+      screen (fades in) with a big Continue Merge / Abort
 - [x] Terminal: slow trackpad swipes scroll (sub-line wheel deltas accumulate instead of being rounded away)
 - [x] Branches popup (JetBrains style) drops down under the branch widget instead of the centered palette:
       search, Update / Commit / Push / New Branch (⌥⌘N) / Checkout Tag or Revision, Recent (from the reflog,

@@ -136,6 +136,16 @@ impl Workspace {
         }
     }
 
+    /// Picks the resolution of chunk `ix` (a click on a side's card never clears it).
+    pub(super) fn set_resolution(&mut self, ix: usize, resolution: Resolution, cx: &mut Context<Self>) {
+        if let Some(choice) = self.conflicts.choices.get_mut(ix)
+            && *choice != Some(resolution)
+        {
+            *choice = Some(resolution);
+            cx.notify();
+        }
+    }
+
     /// Writes the merged text of the selected file and stages it.
     pub(super) fn apply_merge(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(path) = self.conflicts.selected.clone() else {

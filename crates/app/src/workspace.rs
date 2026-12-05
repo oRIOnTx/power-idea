@@ -35,6 +35,7 @@ mod claude_terminal;
 mod close_confirm;
 mod code_nav;
 mod conflicts;
+mod conflicts_chunk;
 mod conflicts_view;
 mod database_panel;
 mod database_tree;
