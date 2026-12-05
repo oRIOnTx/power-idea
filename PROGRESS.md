@@ -551,7 +551,7 @@ Other candidates: Database gaps below.
   cannot rebind extension commands; events reach only already running processes; not loaded from project
   folders on purpose
 - Conflicts: chunks are chosen whole (no editable result pane or word-level diff like JetBrains); binary and
-  delete/modify conflicts get only whole-file choices; not clicked through by hand yet
+  delete/modify conflicts get only whole-file choices
 - Project tree: drag-and-drop acts on one item; right-click does not select the row; arrow keys do not
   reach the root row
 - Insights: no event timeline in session details, no "tip resolved" tracking, weights/excluded
