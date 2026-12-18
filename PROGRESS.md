@@ -375,7 +375,9 @@ is in the working tree only.
       `permissions: contents: read`, `persist-credentials: false`. CODEOWNERS, PR/issue templates, CONTRIBUTING,
       SECURITY. CodeQL is skipped while the repository is private; Scorecard is optional (manual run, `SCORECARD_TOKEN`
       secret for a private repo);
-      cargo-machete only in CI (local install was not allowed)
+      cargo-machete only in CI (local install was not allowed).
+      CodeQL triage (2026-12-18): `Content-Length` framed readers in `dap`, `lsp` and `extensions::rpc` reject
+      messages over 64 MiB before allocating (alert #2); alert #1 (`redact.rs` test assertion) is a false positive
 - [x] **Error journal** (`crates/error_journal`, `app/src/errors/`): panics on any thread (synchronous write
       before a possible abort, `try_lock` + `panic-<ts>.json` fallback merged on the next start), `log::error!`
       (gpui's errors) and `error_journal::report(&anyhow, context)`; fingerprint dedup (×count), trimmed

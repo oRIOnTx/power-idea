@@ -28,6 +28,9 @@ pub use uri::{path_to_uri, uri_to_path};
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 /// Lines of server stderr kept for error reports.
 const STDERR_TAIL: usize = 200;
+/// Upper bound for one framed message; a broken or hostile peer must not make us allocate
+/// an arbitrary `Content-Length` up front.
+const MAX_MESSAGE: usize = 64 * 1024 * 1024;
 /// Pseudo-notification sent to the handler when the server process goes away.
 pub const EXIT_NOTIFICATION: &str = "$/power-idea/exit";
 
@@ -385,6 +388,9 @@ fn read_message(reader: &mut impl BufRead) -> Result<Option<Value>> {
         }
     }
     let length = length.context("missing Content-Length")?;
+    if length > MAX_MESSAGE {
+        bail!("message of {length} bytes exceeds the {MAX_MESSAGE} byte limit");
+    }
     let mut body = vec![0; length];
     reader.read_exact(&mut body)?;
     Ok(Some(serde_json::from_slice(&body)?))
@@ -499,5 +505,13 @@ mod tests {
             rx.recv_timeout(Duration::from_secs(5)).unwrap(),
             "window/logMessage"
         );
+    }
+
+    #[test]
+    fn rejects_oversized_content_length() {
+        let frame = format!("Content-Length: {}\r\n\r\n", MAX_MESSAGE + 1);
+        let mut reader = std::io::Cursor::new(frame.into_bytes());
+        let err = read_message(&mut reader).unwrap_err();
+        assert!(err.to_string().contains("exceeds"), "{err}");
     }
 }

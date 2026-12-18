@@ -25,6 +25,9 @@ pub use adapters::{AdapterKind, DebugTarget, LaunchPlan, plan};
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+/// Upper bound for one framed message; a broken or hostile peer must not make us allocate
+/// an arbitrary `Content-Length` up front.
+const MAX_MESSAGE: usize = 64 * 1024 * 1024;
 
 /// How the IDE reaches the adapter process.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -289,6 +292,9 @@ fn read_message(reader: &mut impl BufRead) -> Result<Option<Value>> {
         }
     }
     let length = length.context("missing Content-Length")?;
+    if length > MAX_MESSAGE {
+        bail!("message of {length} bytes exceeds the {MAX_MESSAGE} byte limit");
+    }
     let mut body = vec![0; length];
     reader.read_exact(&mut body)?;
     Ok(Some(serde_json::from_slice(&body)?))
@@ -370,5 +376,13 @@ mod tests {
                     DapEvent::Event { event, body } if event == "output" && body["output"] == "hi"
                 ))
         );
+    }
+
+    #[test]
+    fn rejects_oversized_content_length() {
+        let frame = format!("Content-Length: {}\r\n\r\n", super::MAX_MESSAGE + 1);
+        let mut reader = std::io::Cursor::new(frame.into_bytes());
+        let err = read_message(&mut reader).unwrap_err();
+        assert!(err.to_string().contains("exceeds"), "{err}");
     }
 }

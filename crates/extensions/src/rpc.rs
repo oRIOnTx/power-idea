@@ -19,6 +19,9 @@ pub const INTERNAL_ERROR: i64 = -32603;
 
 /// Lines of extension stderr kept for crash reports.
 const STDERR_TAIL: usize = 100;
+/// Upper bound for one framed message; a broken or hostile peer must not make us allocate
+/// an arbitrary `Content-Length` up front.
+const MAX_MESSAGE: usize = 64 * 1024 * 1024;
 
 /// A message from the extension that is not an answer to one of ours.
 #[derive(Debug, Clone, PartialEq)]
@@ -215,6 +218,9 @@ fn read_message(reader: &mut impl BufRead) -> Result<Option<Value>> {
         }
     }
     let length = length.context("missing Content-Length")?;
+    if length > MAX_MESSAGE {
+        bail!("message of {length} bytes exceeds the {MAX_MESSAGE} byte limit");
+    }
     let mut body = vec![0; length];
     reader.read_exact(&mut body)?;
     Ok(Some(serde_json::from_slice(&body)?))
@@ -303,5 +309,13 @@ mod tests {
         );
         let failed = connection.request("again", json!({}), Duration::from_secs(5));
         assert!(failed.is_err());
+    }
+
+    #[test]
+    fn rejects_oversized_content_length() {
+        let frame = format!("Content-Length: {}\r\n\r\n", MAX_MESSAGE + 1);
+        let mut reader = std::io::Cursor::new(frame.into_bytes());
+        let err = read_message(&mut reader).unwrap_err();
+        assert!(err.to_string().contains("exceeds"), "{err}");
     }
 }
