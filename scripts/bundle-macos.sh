@@ -86,6 +86,7 @@ ${EXTENSIONS}
   <key>NSDownloadsFolderUsageDescription</key><string>Power IDEA opens and edits projects stored in Downloads.</string>
   <key>NSRemovableVolumesUsageDescription</key><string>Power IDEA opens projects stored on external drives.</string>
   <key>NSNetworkVolumesUsageDescription</key><string>Power IDEA opens projects stored on network drives.</string>
+  <key>NSMicrophoneUsageDescription</key><string>Programs run in the Power IDEA terminal, such as Claude Code voice input, use the microphone.</string>
 </dict>
 </plist>
 PLIST
@@ -106,6 +107,9 @@ if [[ -z "$IDENTITY" ]] && security find-identity -v -p codesigning | grep -q '"
   IDENTITY="Power IDEA Local"
 fi
 IDENTITY="${IDENTITY:--}"
+# macOS attributes terminal children's microphone use to this app (NSMicrophoneUsageDescription).
+# If hardened runtime (--options runtime) is ever enabled, add the
+# com.apple.security.device.audio-input entitlement too, or the microphone stays blocked.
 codesign --force --sign "$IDENTITY" --identifier "$BUNDLE_ID" --timestamp=none "$OUT"
 codesign --verify --strict "$OUT"
 echo "Signed with: $([[ "$IDENTITY" == "-" ]] && echo "ad-hoc (permissions persist per build)" || echo "$IDENTITY")"
