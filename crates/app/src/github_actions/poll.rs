@@ -146,7 +146,7 @@ impl CiView {
             let (title, body) = watch::summary(&run);
             let failed = run.state() == State::Failure;
             if !self.window_active {
-                notify::os_notification(&title, &body, failed);
+                notify::os_notification(&self.root, run.id, &title, &body, failed, cx);
             }
             cx.emit(CiEvent::Notify { title, body, failed });
         }

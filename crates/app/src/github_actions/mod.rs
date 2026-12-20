@@ -27,6 +27,8 @@ use self::detail::Detail;
 use self::fetch::{Setup, SetupResult, Snapshot};
 use crate::workspace::Workspace;
 
+pub use self::notify::init as init_notifications;
+
 pub const CI_CONTEXT: &str = "CiView";
 
 actions!(

@@ -413,8 +413,9 @@ is in the working tree only.
       Run actions in the detail header: Re-run failed jobs (R), Re-run all, Cancel (each one click, contextual).
       Deploy workflows (name / file contains `deploy`, `release`, `publish`, `prod`, or `[ci] deploy_patterns` in
       `.power-idea/settings.toml`) ask before a dispatch or re-run. Runs on HEAD and runs started from the IDE are
-      watched: when one finishes, an in-app notification (red on failure), plus a macOS notification via `osascript`
-      while the IDE is in the background (polling continues at 60 s for them). CI chip (✓ ✗ ●) next to the branch
+      watched: when one finishes, an in-app notification (red on failure), plus a native macOS notification (gpui's
+      `UNUserNotificationCenter`: the app icon; a click opens the project window on the GitHub Actions tab; dev builds
+      outside a bundle fall back to `osascript`) while the IDE is in the background (polling continues at 60 s for them). CI chip (✓ ✗ ●) next to the branch
       in the Commit panel opens the tab
 - [x] **GitHub Actions tab, phase 3** (2026-11-25): Send to Claude (C; run header, bot icon on a failed step)
       builds a Markdown block (`ci::context`): workflow / job / step, repo, branch, commit, run URL, annotations, the
@@ -539,8 +540,8 @@ Other candidates: Database gaps below.
   (`cargo test -p ci -- --ignored`); logs exist only after a job finishes (no live streaming); log search covers
   unfolded steps only; ANSI colors are stripped, not rendered; github.com only (no Enterprise hosts); the HEAD
   badge and Commit-panel chip appear once the tab has been opened in the window (lazy, like Docker); dispatch
-  inputs come from the local / default-branch YAML even when another ref is chosen; macOS notifications come from
-  `osascript` (shown as Script Editor, clicking does not open the IDE)
+  inputs come from the local / default-branch YAML even when another ref is chosen; native macOS notifications have no
+  failure sound (gpui's `SystemNotification` has no sound field) and were not clicked through by hand
 - Error journal: UI not clicked through by hand; native crashes (SIGSEGV, aborts in foreign code) are not
   captured (TODO in the crate docs); release builds are stripped, so their backtraces have no symbols and the
   fingerprint falls back to the message

@@ -290,6 +290,7 @@ fn main() {
             single_instance::listen(listener, cx);
         }
         menus::install(cx);
+        github_actions::init_notifications(cx);
 
         cx.on_action(|_: &Quit, cx| workspace::request_quit(cx));
         quit_guard::connect(cx);
