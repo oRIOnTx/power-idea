@@ -460,6 +460,8 @@ is in the working tree only.
 - [x] Reload from Disk in the context menu of project tree folders and the root row; Reload All from Disk
       (⌥⌘Y, File menu, Find Action) re-reads the tree, search index, git status and unedited editors when the
       file watcher missed a change
+- [x] Branches popup commands and Find Action no longer get lost when the active editor is off screen (a
+      Markdown tab in preview-only mode): the action then goes through the workspace focus instead of the window root
 
 - [x] Remote Files core (`crates/remote`): `RemoteFs` trait (list, stat, streaming download/upload with
       progress + cancel, rename, delete (recursive), mkdir, chmod); SFTP via russh + russh-sftp (password,

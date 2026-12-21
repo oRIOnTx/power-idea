@@ -473,7 +473,16 @@ impl Workspace {
             Some(tab) => tab.state.update(cx, |state, cx| state.focus(window, cx)),
             None => self.focus_handle.focus(window, cx),
         }
-        window.defer(cx, move |window, cx| window.dispatch_action(action, cx));
+        let workspace = self.focus_handle.clone();
+        window.defer(cx, move |window, cx| {
+            // The active editor may be off screen (a Markdown tab showing only its preview).
+            // gpui dispatches from an unrendered focus at the window root, which never reaches
+            // the workspace's handlers, so Push… from the Branches popup silently did nothing.
+            if !workspace.contains_focused(window, cx) {
+                workspace.focus(window, cx);
+            }
+            window.dispatch_action(action, cx);
+        });
     }
 
     fn open_palette(&mut self, mode: PaletteMode, window: &mut Window, cx: &mut Context<Self>) {
