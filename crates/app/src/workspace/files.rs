@@ -141,6 +141,12 @@ impl Workspace {
             .separator()
             .menu("Reveal in Finder", action(FileOp::RevealInFinder))
             .menu("Open in Terminal", action(FileOp::OpenInTerminal));
+        let menu = if is_dir {
+            menu.separator()
+                .menu("Reload from Disk", action(FileOp::ReloadFromDisk))
+        } else {
+            menu
+        };
         if has_changes && !is_dir {
             menu.separator().menu("Show Diff", action(FileOp::ShowDiff))
         } else {
@@ -162,6 +168,8 @@ impl Workspace {
             .separator()
             .menu("Reveal in Finder", action(FileOp::RevealInFinder))
             .menu("Open in Terminal", action(FileOp::OpenInTerminal))
+            .separator()
+            .menu("Reload from Disk", action(FileOp::ReloadFromDisk))
     }
 
     /// Context menu for an editor tab.
@@ -287,6 +295,7 @@ impl Workspace {
                 }
             }
             FileOp::OpenInTerminal => self.new_terminal_in(self.root.join(&dir), window, cx),
+            FileOp::ReloadFromDisk => self.reload_from_disk(window, cx),
             FileOp::ShowDiff => {
                 let change = self.git.as_ref().and_then(|g| {
                     let path = g.repo_path(&rel);
@@ -359,6 +368,13 @@ impl Workspace {
         self.refresh_tree(cx);
         self.reindex(cx);
         self.refresh_git(cx);
+    }
+
+    /// "Reload from Disk" (⌥⌘Y): the file watcher can miss events (e.g. bulk changes by
+    /// other tools), so re-read the tree, the index, git status and unedited editors.
+    pub(super) fn reload_from_disk(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.after_fs_change(cx);
+        self.reload_clean_editors(window, cx);
     }
 
     /// ⌦ / ⌫ in the project tree: the selected files and folders.

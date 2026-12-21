@@ -457,6 +457,9 @@ is in the working tree only.
       before, `ahead` stayed 0 and nothing looked pushable
 - [x] Copy Path From Project Root in the tab context menu; tree/tab "Copy Path" renamed Copy Absolute Path;
       actions Copy Absolute Path (⇧⌘C) and Copy Path From Project Root (Edit menu, Find Action) for the active file
+- [x] Reload from Disk in the context menu of project tree folders and the root row; Reload All from Disk
+      (⌥⌘Y, File menu, Find Action) re-reads the tree, search index, git status and unedited editors when the
+      file watcher missed a change
 
 - [x] Remote Files core (`crates/remote`): `RemoteFs` trait (list, stat, streaming download/upload with
       progress + cancel, rename, delete (recursive), mkdir, chmod); SFTP via russh + russh-sftp (password,

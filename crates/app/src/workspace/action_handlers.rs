@@ -148,6 +148,7 @@ impl Workspace {
         .on_action(cx.listener(|this, _: &CopyPathFromProjectRoot, w, cx| {
             this.active_file_action(FileOp::CopyRelativePath, w, cx);
         }))
+        .on_action(cx.listener(|this, _: &ReloadAllFromDisk, w, cx| this.reload_from_disk(w, cx)))
         .on_action(cx.listener(|this, _: &RevealActiveInFinder, w, cx| {
             this.active_file_action(FileOp::RevealInFinder, w, cx);
         }))
