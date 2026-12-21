@@ -318,6 +318,10 @@ impl log::Log for JournalLogger {
         if !self.enabled(record.metadata()) {
             return;
         }
+        let message = record.args().to_string();
+        if text::is_benign_log(&message, record.file()) {
+            return;
+        }
         let location = match (record.file(), record.line()) {
             (Some(file), Some(line)) => Some(format!("{file}:{line}")),
             _ => None,
@@ -325,7 +329,7 @@ impl log::Log for JournalLogger {
         capture(
             Capture {
                 kind: Some(Kind::Error),
-                message: record.args().to_string(),
+                message,
                 location,
                 thread: std::thread::current().name().map(str::to_string),
                 context: Some(format!("log: {}", record.target())),

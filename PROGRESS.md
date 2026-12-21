@@ -389,6 +389,8 @@ is in the working tree only.
       errors"), click → Errors tab (newest first, expand → context/location/version/backtrace, Copy as Markdown,
       Open file location, Copy all, Clear all); gear right-click menu, Help → Show Errors, Find Action. Debug
       builds: "Debug: Trigger Test Error / Panic / Crash" in Find Action
+- [x] Error journal skips gpui's "handling <event> for window …: window not found" (AppKit reporting on a
+      window that just closed; gpui drops the event), so it no longer lights the badge (`text::is_benign_log`)
 - [x] **GitHub Actions tab, phase 1** (2026-11-25; `crates/ci`, `app/src/github_actions/`, ⌘8, activity bar,
       View menu, Find Action): read-only runs of the project's GitHub repository (`origin`, else the first GitHub
       remote; ssh/https/scp URLs). Token from `gh auth token`, else a personal access token saved in the Keychain

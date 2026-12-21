@@ -299,6 +299,15 @@ fn cap<'a>(lines: impl Iterator<Item = &'a str>) -> String {
     out
 }
 
+/// gpui's window callbacks log "handling <event> for window …: window not found" when AppKit
+/// reports on a window that just closed or is mid-update; gpui drops the event and nothing is
+/// wrong, so recording it would only light the error badge.
+pub fn is_benign_log(message: &str, file: Option<&str>) -> bool {
+    message.starts_with("handling ")
+        && message.ends_with(": window not found")
+        && file.is_some_and(|f| f.contains("gpui") && f.ends_with("window.rs"))
+}
+
 /// `path:line[:column]` → (path, 1-based line, 1-based column).
 pub fn parse_location(location: &str) -> Option<(String, u32, u32)> {
     let mut parts = location.rsplitn(3, ':');
@@ -481,5 +490,22 @@ mod tests {
         assert_eq!(relative_time(10_000, 10_000 - 300), "5m ago");
         assert_eq!(relative_time(100_000, 100_000 - 7_200), "2h ago");
         assert_eq!(relative_time(1_000_000, 1_000_000 - 172_800), "2d ago");
+    }
+
+    #[test]
+    fn skips_gpui_events_for_closed_windows_only() {
+        let gpui = Some("~/.cargo/registry/src/x/gpui-pre-0.3.12/src/window.rs");
+        let closed = "handling active status change for window WindowId(1v1): window not found";
+        assert!(is_benign_log(closed, gpui));
+        assert!(is_benign_log(
+            "handling resize for window WindowId(1v1): window not found",
+            gpui
+        ));
+        assert!(!is_benign_log(closed, Some("crates/app/src/window.rs")));
+        assert!(!is_benign_log(
+            "handling resize for window WindowId(1v1): boom",
+            gpui
+        ));
+        assert!(!is_benign_log(closed, None));
     }
 }
